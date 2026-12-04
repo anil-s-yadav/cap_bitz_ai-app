@@ -133,7 +133,7 @@ class ProcessingBloc extends Bloc<ProcessingEvent, ProcessingState> {
         status: ProcessingStatus.running,
         stage: ProcessingStage.extractingAudio,
         progress: 0.02,
-        statusLine: 'Initializing local pipeline...',
+        statusLine: 'Initializing AI pipeline...',
       ),
     );
 
@@ -184,7 +184,7 @@ class ProcessingBloc extends Bloc<ProcessingEvent, ProcessingState> {
           status: ProcessingStatus.completed,
           stage: ProcessingStage.completed,
           progress: 1.0,
-          statusLine: update.statusLine ?? 'Captions generated locally!',
+          statusLine: update.statusLine ?? 'AI captions generated!',
           generatedProject: saved,
         ),
       );

@@ -18,8 +18,9 @@ import '../widgets/mock_video_canvas.dart';
 import 'caption_editor_page.dart';
 import 'video_picker_page.dart';
 
-/// Dedicated Caption Templates browser featuring poster photography,
-/// animated word-by-word captions, and synchronized studio audio previews.
+/// Dedicated Caption Templates grid browser. Tapping any template card opens a
+/// live bottom-sheet player with synchronized animated captions, preview audio,
+/// and direct "Use in My Video" import trigger.
 class CaptionTemplatesPage extends StatefulWidget {
   const CaptionTemplatesPage({super.key, this.initialTemplateId});
 
@@ -32,142 +33,50 @@ class CaptionTemplatesPage extends StatefulWidget {
 class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
   final List<CaptionTemplateItem> _allTemplates = CaptionTemplatesCatalog.all;
   CaptionTemplateCategory _selectedCategory = CaptionTemplateCategory.all;
-  late CaptionTemplateItem _activeTemplate;
-
-  VideoPlayerController? _audioController;
-  bool _audioReady = false;
-  bool _isPlaying = true;
-  bool _isMuted = false;
-  int _positionMs = 400;
-  Timer? _tickTimer;
-  int _loadEpoch = 0;
 
   @override
   void initState() {
     super.initState();
-    _activeTemplate = _allTemplates.firstWhere(
-      (t) => t.id == widget.initialTemplateId,
-      orElse: () => _allTemplates.first,
-    );
-    _startTicker();
-    _loadTemplateAudio(_activeTemplate, autoPlay: true);
-  }
-
-  @override
-  void dispose() {
-    _loadEpoch++;
-    _tickTimer?.cancel();
-    _audioController?.dispose();
-    super.dispose();
-  }
-
-  void _startTicker() {
-    _tickTimer?.cancel();
-    _tickTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
-      if (!mounted || !_isPlaying) return;
-      final ctrl = _audioController;
-      if (ctrl != null && _audioReady && ctrl.value.isInitialized) {
-        final ms =
-            ctrl.value.position.inMilliseconds % _activeTemplate.durationMs;
-        if (ms != _positionMs) {
-          setState(() => _positionMs = ms);
+    final initialId = widget.initialTemplateId;
+    if (initialId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final match = _allTemplates.where((t) => t.id == initialId).firstOrNull;
+        if (match != null) {
+          _openTemplatePreviewSheet(match);
         }
-      } else {
-        setState(() {
-          _positionMs = (_positionMs + 50) % _activeTemplate.durationMs;
-        });
-      }
-    });
-  }
-
-  Future<void> _loadTemplateAudio(
-    CaptionTemplateItem template, {
-    required bool autoPlay,
-  }) async {
-    final epoch = ++_loadEpoch;
-    final previous = _audioController;
-    _audioController = null;
-    if (mounted && _audioReady) {
-      setState(() => _audioReady = false);
-    }
-    await previous?.dispose();
-
-    final controller = VideoPlayerController.asset(template.audioAssetPath);
-    try {
-      await controller.initialize();
-      await controller.setLooping(true);
-      await controller.setVolume(_isMuted ? 0.0 : 1.0);
-      if (autoPlay && _isPlaying) {
-        await controller.play();
-      }
-      if (!mounted || epoch != _loadEpoch) {
-        await controller.dispose();
-        return;
-      }
-      setState(() {
-        _audioController = controller;
-        _audioReady = true;
       });
-    } catch (_) {
-      // Tests or headless environments without native video/audio backend still
-      // animate the template captions via the fallback timer cleanly.
-      await controller.dispose();
     }
   }
 
-  void _selectTemplate(CaptionTemplateItem template) {
-    final alreadySelected = _activeTemplate.id == template.id;
-    setState(() {
-      _activeTemplate = template;
-      _positionMs = alreadySelected ? _positionMs : 0;
-      _isPlaying = true;
-    });
-    if (alreadySelected) {
-      final ctrl = _audioController;
-      if (ctrl != null && _audioReady) {
-        ctrl.setVolume(_isMuted ? 0.0 : 1.0);
-        if (!ctrl.value.isPlaying) ctrl.play();
-      }
-      return;
+  List<CaptionTemplateItem> get _filteredTemplates {
+    if (_selectedCategory == CaptionTemplateCategory.all) {
+      return _allTemplates;
     }
-    _loadTemplateAudio(template, autoPlay: true);
+    return _allTemplates.where((t) => t.category == _selectedCategory).toList();
   }
 
-  void _togglePlayPause() {
-    final nextPlaying = !_isPlaying;
-    setState(() => _isPlaying = nextPlaying);
-    final ctrl = _audioController;
-    if (ctrl != null && _audioReady) {
-      if (nextPlaying) {
-        ctrl.play();
-      } else {
-        ctrl.pause();
-      }
+  Future<void> _openTemplatePreviewSheet(CaptionTemplateItem template) async {
+    final action = await showModalBottomSheet<_TemplateSheetAction>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.bottomSheet,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _TemplatePreviewBottomSheet(template: template),
+    );
+
+    if (!mounted || action == null) return;
+
+    if (action == _TemplateSheetAction.useInMyVideo) {
+      await _launchVideoSelection(template);
+    } else if (action == _TemplateSheetAction.trySample) {
+      await _launchSampleEditor(template);
     }
   }
 
-  void _toggleMute() {
-    final nextMuted = !_isMuted;
-    setState(() => _isMuted = nextMuted);
-    final ctrl = _audioController;
-    if (ctrl != null && _audioReady) {
-      ctrl.setVolume(nextMuted ? 0.0 : 1.0);
-    }
-  }
-
-  Future<void> _pauseForNavigation() async {
-    if (_isPlaying) {
-      setState(() => _isPlaying = false);
-    }
-    final ctrl = _audioController;
-    if (ctrl != null && _audioReady && ctrl.value.isPlaying) {
-      await ctrl.pause();
-    }
-  }
-
-  Future<void> _useOnMyVideo(CaptionTemplateItem template) async {
-    await _pauseForNavigation();
-    if (!mounted) return;
+  Future<void> _launchVideoSelection(CaptionTemplateItem template) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => VideoPickerPage(
@@ -179,9 +88,7 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
     );
   }
 
-  Future<void> _openSampleInEditor(CaptionTemplateItem template) async {
-    await _pauseForNavigation();
-    if (!mounted) return;
+  Future<void> _launchSampleEditor(CaptionTemplateItem template) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BlocProvider(
@@ -194,22 +101,6 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
     );
   }
 
-  List<CaptionTemplateItem> get _filteredTemplates {
-    if (_selectedCategory == CaptionTemplateCategory.all) {
-      return _allTemplates;
-    }
-    return _allTemplates.where((t) => t.category == _selectedCategory).toList();
-  }
-
-  CaptionCue? _activeCueFor(CaptionTemplateItem template, int posMs) {
-    for (final cue in template.sampleCues) {
-      if (posMs >= cue.startMs && posMs <= cue.endMs) {
-        return cue;
-      }
-    }
-    return template.sampleCues.firstOrNull;
-  }
-
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredTemplates;
@@ -219,50 +110,36 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
       body: SafeArea(
         child: Column(
           children: [
-            _buildTopBar(),
+            _buildTopBar(filtered.length),
+            _buildCategoryFilterBar(),
+            const SizedBox(height: 12),
             Expanded(
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                      child: _buildCinemaStage(_activeTemplate),
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 0.64,
+                ),
+                itemCount: filtered.length,
+                itemBuilder: (context, index) {
+                  final item = filtered[index];
+                  final staticCue = item.sampleCues.firstOrNull;
+                  final staticPos = staticCue != null
+                      ? staticCue.startMs + 650
+                      : 650;
+                  return RepaintBoundary(
+                    child: _TemplateGridCard(
+                      key: ValueKey(item.id),
+                      template: item,
+                      previewCue: staticCue,
+                      previewPosMs: staticPos,
+                      onTap: () => _openTemplatePreviewSheet(item),
+                      onUseTap: () => _launchVideoSelection(item),
                     ),
-                  ),
-                  SliverToBoxAdapter(child: _buildCategoryFilterBar()),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                    sliver: SliverGrid(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: 0.64,
-                          ),
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final item = filtered[index];
-                        final isSelected = item.id == _activeTemplate.id;
-                        final pos = isSelected
-                            ? _positionMs
-                            : (item.sampleCues.first.startMs + 650);
-                        return RepaintBoundary(
-                          child: _TemplateGridCard(
-                            key: ValueKey(item.id),
-                            template: item,
-                            isSelected: isSelected,
-                            isPlaying: isSelected && _isPlaying,
-                            isMuted: _isMuted,
-                            activeCue: _activeCueFor(item, pos),
-                            positionMs: pos,
-                            onTap: () => _selectTemplate(item),
-                            onUseTap: () => _useOnMyVideo(item),
-                          ),
-                        );
-                      }, childCount: filtered.length),
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ],
@@ -271,7 +148,7 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(int count) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: Row(
@@ -291,331 +168,23 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
               style: AppTextStyles.screenTitle,
             ),
           ),
-          InkWell(
-            onTap: _toggleMute,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: _isMuted
-                    ? AppColors.surface
-                    : AppColors.emerald.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: _isMuted
-                      ? AppColors.border
-                      : AppColors.emeraldBright.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _isMuted
-                        ? Icons.volume_off_rounded
-                        : Icons.volume_up_rounded,
-                    size: 15,
-                    color: _isMuted
-                        ? AppColors.textMuted
-                        : AppColors.emeraldBright,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _isMuted ? 'Muted' : 'Audio On',
-                    style: AppTextStyles.caption.copyWith(
-                      color: _isMuted
-                          ? AppColors.textMuted
-                          : AppColors.emeraldBright,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Text(
+              '$count Styles',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
+          const SizedBox(width: 6),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCinemaStage(CaptionTemplateItem template) {
-    final activeCue = _activeCueFor(template, _positionMs);
-    final progress = (_positionMs / template.durationMs).clamp(0.0, 1.0);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          colors: [
-            Color.alphaBlend(
-              template.accentColor.withValues(alpha: 0.14),
-              AppColors.surface,
-            ),
-            AppColors.surface,
-            AppColors.surfaceElevated,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: template.accentColor.withValues(alpha: 0.40),
-          width: 1.1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: SizedBox(
-          height: 256,
-          child: Row(
-            children: [
-              AspectRatio(
-                aspectRatio: 9 / 16,
-                child: GestureDetector(
-                  onTap: _togglePlayPause,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: template.accentColor.withValues(alpha: 0.55),
-                        width: 1.3,
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12.5),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          MockVideoCanvas(
-                            sceneKind: template.sceneKind,
-                            positionMs: _positionMs,
-                            showWatermark: false,
-                          ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.15),
-                                  Colors.black.withValues(alpha: 0.45),
-                                ],
-                              ),
-                            ),
-                          ),
-                          CaptionOverlayRenderer(
-                            cue: activeCue,
-                            positionMs: _positionMs,
-                            style: template.style,
-                            scaleFactor: 0.62,
-                          ),
-                          if (!_isPlaying)
-                            Center(
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.58),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  color: Colors.white,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                          Positioned(
-                            left: 6,
-                            right: 6,
-                            bottom: 6,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(3),
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 3,
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.20,
-                                ),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  template.accentColor,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: template.accentColor.withValues(
-                                  alpha: 0.18,
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                template.badgeLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: template.accentColor,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
-                          ),
-                          onPressed: _togglePlayPause,
-                          icon: Icon(
-                            _isPlaying
-                                ? Icons.pause_circle_filled_rounded
-                                : Icons.play_circle_filled_rounded,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                          tooltip: _isPlaying
-                              ? 'Pause preview'
-                              : 'Play preview',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      template.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.sectionTitle.copyWith(fontSize: 17),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      template.subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption.copyWith(height: 1.3),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Icon(
-                          _isMuted
-                              ? Icons.music_off_rounded
-                              : Icons.graphic_eq_rounded,
-                          size: 15,
-                          color: _isMuted
-                              ? AppColors.textMuted
-                              : template.accentColor,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            _isMuted
-                                ? 'Preview audio muted'
-                                : 'Studio voice & beat synced',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption.copyWith(
-                              color: _isMuted
-                                  ? AppColors.textMuted
-                                  : AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          DurationFormatter.formatMmSs(_positionMs),
-                          style: AppTextStyles.tabularTimestamp.copyWith(
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    ElevatedButton.icon(
-                      onPressed: () => _useOnMyVideo(template),
-                      icon: const Icon(
-                        Icons.add_circle_outline_rounded,
-                        size: 17,
-                      ),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Use on My Video',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.emerald,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(38),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    OutlinedButton.icon(
-                      onPressed: () => _openSampleInEditor(template),
-                      icon: const Icon(Icons.tune_rounded, size: 16),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Try Sample in Editor',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
-                        minimumSize: const Size.fromHeight(35),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -634,14 +203,7 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
           return ChoiceChip(
             label: Text(cat.label),
             selected: selected,
-            onSelected: (_) {
-              setState(() => _selectedCategory = cat);
-              final filtered = _filteredTemplates;
-              if (filtered.isNotEmpty &&
-                  !filtered.any((t) => t.id == _activeTemplate.id)) {
-                _selectTemplate(filtered.first);
-              }
-            },
+            onSelected: (_) => setState(() => _selectedCategory = cat),
             backgroundColor: AppColors.surface,
             selectedColor: AppColors.emerald.withValues(alpha: 0.22),
             side: BorderSide(
@@ -662,25 +224,415 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
   }
 }
 
+enum _TemplateSheetAction { useInMyVideo, trySample }
+
+class _TemplatePreviewBottomSheet extends StatefulWidget {
+  const _TemplatePreviewBottomSheet({required this.template});
+
+  final CaptionTemplateItem template;
+
+  @override
+  State<_TemplatePreviewBottomSheet> createState() =>
+      _TemplatePreviewBottomSheetState();
+}
+
+class _TemplatePreviewBottomSheetState
+    extends State<_TemplatePreviewBottomSheet> {
+  VideoPlayerController? _audioController;
+  bool _audioReady = false;
+  bool _isPlaying = true;
+  bool _isMuted = false;
+  int _positionMs = 0;
+  Timer? _tickTimer;
+  bool _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTicker();
+    _initAudio();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _tickTimer?.cancel();
+    _audioController?.dispose();
+    super.dispose();
+  }
+
+  void _startTicker() {
+    _tickTimer = Timer.periodic(const Duration(milliseconds: 30), (_) {
+      if (!mounted || !_isPlaying) return;
+      final ctrl = _audioController;
+      if (ctrl != null && _audioReady && ctrl.value.isInitialized) {
+        final ms =
+            ctrl.value.position.inMilliseconds % widget.template.durationMs;
+        if (ms != _positionMs) {
+          setState(() => _positionMs = ms);
+        }
+      } else {
+        setState(() {
+          _positionMs = (_positionMs + 30) % widget.template.durationMs;
+        });
+      }
+    });
+  }
+
+  Future<void> _initAudio() async {
+    final controller = VideoPlayerController.asset(
+      widget.template.audioAssetPath,
+    );
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.setVolume(_isMuted ? 0.0 : 1.0);
+      if (_isPlaying && !_disposed) {
+        await controller.play();
+      }
+      if (!mounted || _disposed) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _audioController = controller;
+        _audioReady = true;
+      });
+    } catch (_) {
+      // Headless/widget-test environments without native audio still run the
+      // live animated caption loop smoothly via the fallback timer.
+      await controller.dispose();
+    }
+  }
+
+  void _togglePlayPause() {
+    final next = !_isPlaying;
+    setState(() => _isPlaying = next);
+    final ctrl = _audioController;
+    if (ctrl != null && _audioReady) {
+      if (next) {
+        ctrl.play();
+      } else {
+        ctrl.pause();
+      }
+    }
+  }
+
+  void _toggleMute() {
+    final nextMuted = !_isMuted;
+    setState(() => _isMuted = nextMuted);
+    final ctrl = _audioController;
+    if (ctrl != null && _audioReady) {
+      ctrl.setVolume(nextMuted ? 0.0 : 1.0);
+    }
+  }
+
+  CaptionCue? _activeCueAt(int posMs) {
+    for (final cue in widget.template.sampleCues) {
+      if (posMs >= cue.startMs && posMs <= cue.endMs) {
+        return cue;
+      }
+    }
+    return widget.template.sampleCues.firstOrNull;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final template = widget.template;
+    final activeCue = _activeCueAt(_positionMs);
+    final progress = (_positionMs / template.durationMs).clamp(0.0, 1.0);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: template.accentColor.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          template.badgeLabel,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: template.accentColor,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        template.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.sheetTitle,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _toggleMute,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _isMuted
+                          ? AppColors.surface
+                          : AppColors.emerald.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: _isMuted
+                            ? AppColors.border
+                            : AppColors.emeraldBright.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _isMuted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          size: 14,
+                          color: _isMuted
+                              ? AppColors.textMuted
+                              : AppColors.emeraldBright,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _isMuted ? 'Muted' : 'Audio On',
+                          style: AppTextStyles.caption.copyWith(
+                            color: _isMuted
+                                ? AppColors.textMuted
+                                : AppColors.emeraldBright,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 34,
+                  ),
+                  icon: const Icon(Icons.close, color: AppColors.iconMuted),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: SizedBox(
+                height: 280,
+                child: AspectRatio(
+                  aspectRatio: 9 / 16,
+                  child: GestureDetector(
+                    onTap: _togglePlayPause,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: template.accentColor.withValues(alpha: 0.65),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: template.accentColor.withValues(alpha: 0.22),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14.5),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            MockVideoCanvas(
+                              sceneKind: template.sceneKind,
+                              positionMs: _positionMs,
+                              showWatermark: false,
+                            ),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: 0.22),
+                                    Colors.black.withValues(alpha: 0.62),
+                                  ],
+                                  stops: const [0.30, 1.0],
+                                ),
+                              ),
+                            ),
+                            CaptionOverlayRenderer(
+                              cue: activeCue,
+                              positionMs: _positionMs,
+                              style: template.style,
+                              scaleFactor: 0.70,
+                            ),
+                            if (!_isPlaying)
+                              Center(
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.6),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 30,
+                                  ),
+                                ),
+                              ),
+                            Positioned(
+                              left: 8,
+                              right: 8,
+                              bottom: 8,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(3),
+                                      child: LinearProgressIndicator(
+                                        value: progress,
+                                        minHeight: 3.5,
+                                        backgroundColor: Colors.white
+                                            .withValues(alpha: 0.22),
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                              template.accentColor,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      DurationFormatter.formatMmSs(_positionMs),
+                                      style: AppTextStyles.tabularTimestamp
+                                          .copyWith(fontSize: 10),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              template.subtitle,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () =>
+                  Navigator.of(context).pop(_TemplateSheetAction.useInMyVideo),
+              icon: const Icon(Icons.video_library_rounded, size: 19),
+              label: const Text(
+                'Use in My Video',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.emerald,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  Navigator.of(context).pop(_TemplateSheetAction.trySample),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: const Text('Try Sample in Editor'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.border),
+                minimumSize: const Size.fromHeight(44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TemplateGridCard extends StatelessWidget {
   const _TemplateGridCard({
     super.key,
     required this.template,
-    required this.isSelected,
-    required this.isPlaying,
-    required this.isMuted,
-    required this.activeCue,
-    required this.positionMs,
+    required this.previewCue,
+    required this.previewPosMs,
     required this.onTap,
     required this.onUseTap,
   });
 
   final CaptionTemplateItem template;
-  final bool isSelected;
-  final bool isPlaying;
-  final bool isMuted;
-  final CaptionCue? activeCue;
-  final int positionMs;
+  final CaptionCue? previewCue;
+  final int previewPosMs;
   final VoidCallback onTap;
   final VoidCallback onUseTap;
 
@@ -692,15 +644,12 @@ class _TemplateGridCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected
-                ? template.accentColor
-                : Colors.white.withValues(alpha: 0.14),
-            width: isSelected ? 1.8 : 1.0,
+            color: Colors.white.withValues(alpha: 0.14),
+            width: 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: (isSelected ? template.accentColor : Colors.black)
-                  .withValues(alpha: isSelected ? 0.22 : 0.24),
+              color: Colors.black.withValues(alpha: 0.24),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -713,7 +662,7 @@ class _TemplateGridCard extends StatelessWidget {
             children: [
               MockVideoCanvas(
                 sceneKind: template.sceneKind,
-                positionMs: positionMs,
+                positionMs: previewPosMs,
                 compact: true,
               ),
               DecoratedBox(
@@ -730,8 +679,8 @@ class _TemplateGridCard extends StatelessWidget {
                 ),
               ),
               CaptionOverlayRenderer(
-                cue: activeCue,
-                positionMs: positionMs,
+                cue: previewCue,
+                positionMs: previewPosMs,
                 style: template.style,
                 scaleFactor: 0.56,
               ),
@@ -764,19 +713,13 @@ class _TemplateGridCard extends StatelessWidget {
                   width: 26,
                   height: 26,
                   decoration: BoxDecoration(
-                    color: isSelected
-                        ? template.accentColor
-                        : Colors.black.withValues(alpha: 0.62),
+                    color: Colors.black.withValues(alpha: 0.62),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    isPlaying
-                        ? (isMuted
-                              ? Icons.volume_off_rounded
-                              : Icons.graphic_eq_rounded)
-                        : Icons.play_arrow_rounded,
-                    size: 15,
-                    color: isSelected ? AppColors.onAccent : Colors.white,
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 16,
+                    color: Colors.white,
                   ),
                 ),
               ),

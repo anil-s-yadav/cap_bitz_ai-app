@@ -9,7 +9,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>CapBitz AI</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>CapBitz imports videos from your Photo Library to generate offline AI captions.</string>
+	<string>CapBitz imports videos from your Photo Library to generate AI captions.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>CapBitz saves your exported captioned videos directly to your Photo Library.</string>
 	<key>CFBundleExecutable</key>

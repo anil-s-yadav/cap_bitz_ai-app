@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/supported_countries.dart';
+import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -17,6 +18,7 @@ import '../widgets/country_picker_sheet.dart';
 import '../widgets/language_picker_sheet.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/premium_sheet.dart';
+import '../widgets/tokens_usage_sheet.dart';
 import '../widgets/top_bar_right_actions.dart';
 import 'model_manager_page.dart';
 
@@ -74,6 +76,8 @@ class SettingsPage extends StatelessWidget {
                         const SizedBox(height: 16),
                         _buildProBannerCard(context, creditsState),
                         const SizedBox(height: 14),
+                        _buildTokenUsageCard(context, creditsState),
+                        const SizedBox(height: 14),
                         _SettingsGroupCard(
                           items: [
                             _SettingsRowData(
@@ -86,11 +90,11 @@ class SettingsPage extends StatelessWidget {
                             ),
                             _SettingsRowData(
                               icon: Icons.toll_rounded,
-                              title: 'Tokens & Daily Deposit',
+                              title: 'Tokens & Usage Guide',
                               trailingText: creditsState.isProSubscribed
                                   ? 'Unlimited (Pro)'
-                                  : '${creditsState.credits} (+${creditsState.dailyDepositAmount}/day)',
-                              onTap: () => NotificationsSheet.show(context),
+                                  : '${creditsState.credits} left (+${creditsState.dailyDepositAmount}/day)',
+                              onTap: () => TokensUsageSheet.show(context),
                             ),
                             _SettingsRowData(
                               icon: Icons.public_rounded,
@@ -306,6 +310,73 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTokenUsageCard(BuildContext context, CreditsState creditsState) {
+    return InkWell(
+      onTap: () => TokensUsageSheet.show(context),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.gold.withValues(alpha: 0.34)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.toll_rounded,
+                  size: 18,
+                  color: AppColors.goldBright,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    creditsState.isProSubscribed
+                        ? 'Unlimited Tokens (Pro Active)'
+                        : '${creditsState.credits} Tokens Remaining',
+                    style: AppTextStyles.rowTitle.copyWith(
+                      color: AppColors.goldBright,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Details',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.emeraldBright,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: AppColors.emeraldBright,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '+${creditsState.dailyDepositAmount} tokens added daily by default • Watch Ad (+${TokenCostPolicy.watchAdRewardTokens})',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Token Usage: Under 10m = 5 • 10–30m = 10 • 30–60m = 20 • 1h+ = 35 (same rates apply on regenerates).',
+              style: AppTextStyles.caption,
+            ),
+          ],
+        ),
       ),
     );
   }

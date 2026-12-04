@@ -129,7 +129,7 @@ class MockVideoCanvas extends StatelessWidget {
     MockSceneKind.streetVlog =>
       'https://images.unsplash.com/photo-1514565131-fce0801e5785?auto=format&fit=crop&w=540&q=80',
     MockSceneKind.productLaunch =>
-      'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=540&q=80',
+      'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=540&q=80',
     MockSceneKind.hindiMotivation =>
       'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=540&q=80',
     MockSceneKind.cookingReel =>

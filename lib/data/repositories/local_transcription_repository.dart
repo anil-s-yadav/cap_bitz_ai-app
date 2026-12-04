@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
@@ -17,8 +18,8 @@ import '../datasources/media_probe_service.dart';
 import '../datasources/whisper_model_catalog.dart';
 import 'local_model_repository.dart';
 
-/// On-device transcription pipeline combining FFmpeg 16kHz PCM audio extraction
-/// and Whisper GGML C++ inference (`maxContext: 0`, anti-hallucination guard).
+/// AI transcription pipeline combining FFmpeg 16kHz PCM audio extraction
+/// and Whisper GGML speech recognition with script-anchoring and timing guards.
 class LocalTranscriptionRepository implements TranscriptionRepository {
   LocalTranscriptionRepository({
     required this._modelRepository,
@@ -29,6 +30,8 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
   final LocalModelRepository _modelRepository;
   final DeviceStorageService _storageService;
   final MediaProbeService _mediaProbeService;
+
+  static Future<void>? _activeNativeJob;
 
   bool _cancelled = false;
   int? _activeFfmpegSessionId;
@@ -103,6 +106,8 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
         }
 
         final workDir = await _storageService.getWorkTempDirectory();
+        await _cleanupStaleWorkFiles(workDir);
+
         final stamp = DateTime.now().millisecondsSinceEpoch;
         wavFile = File(p.join(workDir.path, 'audio_$stamp.wav'));
         whisperConvertedWav = File('${wavFile.path}.wav');
@@ -163,63 +168,133 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
           throw StateError('Extracted audio is empty.');
         }
 
+        final previousJob = _activeNativeJob;
+        if (previousJob != null) {
+          if (!_cancelled && !controller.isClosed) {
+            controller.add(
+              const ProcessingProgressUpdate(
+                stage: ProcessingStage.transcribingLocally,
+                progress: 0.29,
+                statusLine: 'Waiting for previous AI job to release...',
+              ),
+            );
+          }
+          try {
+            await previousJob;
+          } catch (_) {
+            // Prior job failure is already handled by its own pipeline call.
+          }
+        }
+
+        if (_cancelled) {
+          await controller.close();
+          return;
+        }
+
         controller.add(
           const ProcessingProgressUpdate(
             stage: ProcessingStage.transcribingLocally,
             progress: 0.30,
-            statusLine: 'Running speech recognition...',
+            statusLine: 'Loading AI speech model...',
           ),
         );
-
-        var lastProgress = 0.30;
-        var reportedFromNative = false;
-        whisperPulseTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-          if (_cancelled || controller.isClosed || reportedFromNative) return;
-          if (lastProgress < 0.85) {
-            lastProgress = (lastProgress + 0.04).clamp(0.30, 0.85);
-            controller.add(
-              ProcessingProgressUpdate(
-                stage: ProcessingStage.transcribingLocally,
-                progress: lastProgress,
-                statusLine: 'Recognizing spoken words...',
-              ),
-            );
-          }
-        });
 
         final spec = WhisperModelCatalog.byId(modelId);
         final whisper = Whisper(model: spec?.whisperModel ?? WhisperModel.base);
-        final threads = Platform.numberOfProcessors.clamp(2, 6);
+        final threads = recommendedThreadCount(Platform.numberOfProcessors);
+        final normalizedLang = normalizeWhisperLanguageCode(languageCode);
+        final anchorPrompt = scriptAnchorPromptFor(normalizedLang);
 
-        final response = await whisper.transcribe(
-          modelPath: modelPath,
-          transcribeRequest: TranscribeRequest(
-            audio: wavFile.path,
-            language: languageCode == 'auto' ? 'auto' : languageCode,
-            isTranslate: false,
-            threads: threads,
-            isNoTimestamps: false,
-            splitOnWord: true,
-            noContext: true,
-            maxContext: 0,
-            suppressNonSpeechTokens: true,
-          ),
-          onProgress: (percent) {
-            reportedFromNative = true;
-            if (_cancelled || controller.isClosed) return;
-            final mapped = 0.30 + ((percent.clamp(0, 100) / 100.0) * 0.58);
-            if (mapped > lastProgress) {
-              lastProgress = mapped;
-              controller.add(
-                ProcessingProgressUpdate(
-                  stage: ProcessingStage.transcribingLocally,
-                  progress: mapped,
-                  statusLine: 'Recognizing spoken words ($percent%)...',
+        final startedAt = DateTime.now();
+        var lastProgress = 0.30;
+        var lastNativePercent = 0;
+
+        // Smooth asymptotic heartbeat up to 94% so short (<30s) single-window
+        // clips and ARM64 devices without native callback updates never stall
+        // against a hard 85% wall while AI inference is actively decoding.
+        whisperPulseTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (_cancelled || controller.isClosed) return;
+          final elapsedSec = DateTime.now().difference(startedAt).inSeconds;
+          if (lastProgress < 0.94) {
+            final step = ((0.94 - lastProgress) * 0.14).clamp(0.005, 0.035);
+            lastProgress = (lastProgress + step).clamp(0.30, 0.94);
+          }
+          final status = lastNativePercent > 0
+              ? 'Recognizing spoken words ($lastNativePercent%)...'
+              : elapsedSec < 4
+              ? 'Warming up AI speech model...'
+              : 'Recognizing spoken words (${elapsedSec}s)...';
+          controller.add(
+            ProcessingProgressUpdate(
+              stage: ProcessingStage.transcribingLocally,
+              progress: lastProgress,
+              statusLine: status,
+            ),
+          );
+        });
+
+        final timeoutSeconds = math.max(
+          150,
+          (durationMs / 1000).ceil() * 6 + 60,
+        );
+        final jobCompleter = Completer<void>();
+        _activeNativeJob = jobCompleter.future;
+
+        late final WhisperTranscribeResponse response;
+        try {
+          response = await whisper
+              .transcribe(
+                modelPath: modelPath,
+                transcribeRequest: TranscribeRequest(
+                  audio: wavFile.path,
+                  language: normalizedLang,
+                  isTranslate: false,
+                  threads: threads,
+                  isNoTimestamps: false,
+                  // Avoid max_len=1 token chopping so multi-byte Indic UTF-8 glyphs
+                  // and whole-phrase Hindi words decode cleanly before CueSegmenter chunks.
+                  splitOnWord: false,
+                  initialPrompt: anchorPrompt,
+                  noContext: true,
+                  // Use 0 when no prompt anchor is needed (fast zero carry-over);
+                  // use a compact 48-token budget with script anchors so whisper.cpp
+                  // keeps Devanagari/Indic script locking without multi-window blowups.
+                  maxContext: anchorPrompt == null ? 0 : 48,
+                  suppressNonSpeechTokens: true,
+                ),
+                onProgress: (percent) {
+                  if (_cancelled || controller.isClosed || percent <= 0) return;
+                  if (percent > lastNativePercent) {
+                    lastNativePercent = percent;
+                  }
+                  final mapped =
+                      0.30 + ((percent.clamp(0, 100) / 100.0) * 0.64);
+                  if (mapped > lastProgress) {
+                    lastProgress = mapped;
+                    controller.add(
+                      ProcessingProgressUpdate(
+                        stage: ProcessingStage.transcribingLocally,
+                        progress: mapped,
+                        statusLine: 'Recognizing spoken words ($percent%)...',
+                      ),
+                    );
+                  }
+                },
+              )
+              .timeout(
+                Duration(seconds: timeoutSeconds),
+                onTimeout: () => throw StateError(
+                  'AI speech recognition took longer than ${timeoutSeconds}s. Try Tiny or Base Q5 for faster transcription.',
                 ),
               );
-            }
-          },
-        );
+        } finally {
+          if (!jobCompleter.isCompleted) {
+            jobCompleter.complete();
+          }
+          if (identical(_activeNativeJob, jobCompleter.future)) {
+            _activeNativeJob = null;
+          }
+        }
 
         whisperPulseTimer.cancel();
         whisperPulseTimer = null;
@@ -232,7 +307,7 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
         controller.add(
           const ProcessingProgressUpdate(
             stage: ProcessingStage.preparingCaptions,
-            progress: 0.92,
+            progress: 0.96,
             statusLine: 'Aligning timestamps & safe zones...',
           ),
         );
@@ -292,6 +367,29 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
     return controller.stream;
   }
 
+  /// Caps ggml CPU workers to 2-4 threads so heterogeneous big.LITTLE mobile
+  /// SoCs do not stall big performance cores on slow efficiency-core barriers.
+  static int recommendedThreadCount(int processorCount) =>
+      (processorCount / 2).round().clamp(2, 4);
+
+  Future<void> _cleanupStaleWorkFiles(Directory workDir) async {
+    try {
+      if (!await workDir.exists()) return;
+      final cutoff = DateTime.now().subtract(const Duration(minutes: 2));
+      await for (final entity in workDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = p.basename(entity.path);
+        if (!name.startsWith('audio_')) continue;
+        final modified = await entity.lastModified();
+        if (modified.isBefore(cutoff)) {
+          await _safeDelete(entity);
+        }
+      }
+    } catch (_) {
+      // Best-effort temp cleanup.
+    }
+  }
+
   Future<void> _safeDelete(File? file) async {
     if (file == null) return;
     try {
@@ -301,5 +399,42 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
     } catch (_) {
       // Ignore temp cleanup races.
     }
+  }
+
+  /// Maps regional UI codes to canonical codes recognized by `whisper_lang_id`.
+  static String normalizeWhisperLanguageCode(String code) {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty || trimmed == 'auto') return 'auto';
+    return switch (trimmed) {
+      'zh-TW' => 'zh',
+      'ht-HT' => 'ht',
+      'kk-KZ' => 'kk',
+      'mo' => 'ro',
+      _ => trimmed,
+    };
+  }
+
+  /// Concise native-script anchor prompts keeping Hindi in Devanagari (instead
+  /// of drifting to Urdu Perso-Arabic) without bloating token context.
+  static String? scriptAnchorPromptFor(String normalizedLanguageCode) {
+    return switch (normalizedLanguageCode) {
+      'hi' => 'नमस्ते, यह हिंदी वीडियो है।',
+      'mr' => 'नमस्कार, हा मराठी व्हिडिओ आहे।',
+      'ne' => 'नमस्ते, यो नेपाली भिडियो हो।',
+      'sa' => 'नमस्ते, संस्कृत भाषा।',
+      'ur' => 'السلام علیکم، اردو ویڈیو۔',
+      'ta' => 'வணக்கம், தமிழ் காணொளி.',
+      'te' => 'నమస్కారం, తెలుగు వీడియో.',
+      'bn' => 'নমস্কার, বাংলা ভিডিও।',
+      'gu' => 'નમસ્તે, ગુજરાતી વિડિયો.',
+      'pa' => 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਪੰਜਾਬੀ।',
+      'kn' => 'ನಮಸ್ಕಾರ, ಕನ್ನಡ ವೀಡಿಯೊ.',
+      'ml' => 'നമസ്കാരം, മലയാളം.',
+      'ar' => 'مرحبا، فيديو باللغة العربية.',
+      'zh' => '你好，这是中文视频。',
+      'ja' => 'こんにちは、日本語の動画です。',
+      'ko' => '안녕하세요, 한국어 영상입니다.',
+      _ => null,
+    };
   }
 }

@@ -87,7 +87,7 @@ class ProjectsPage extends StatelessWidget {
                     ),
                     style: AppTextStyles.rowTitle,
                     decoration: InputDecoration(
-                      hintText: 'Search local projects...',
+                      hintText: 'Search projects...',
                       hintStyle: AppTextStyles.body.copyWith(
                         color: AppColors.textMuted,
                       ),
@@ -186,7 +186,7 @@ class ProjectsPage extends StatelessWidget {
       builder: (dialogCtx) => AlertDialog(
         title: const Text('Delete Project?', style: AppTextStyles.sheetTitle),
         content: Text(
-          'Remove "${project.title}" from local history?',
+          'Remove "${project.title}" from your projects?',
           style: AppTextStyles.body,
         ),
         actions: [

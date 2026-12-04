@@ -80,7 +80,7 @@ class MockTranscriptionRepository implements TranscriptionRepository {
     yield const ProcessingProgressUpdate(
       stage: ProcessingStage.completed,
       progress: 1.0,
-      statusLine: 'Captions generated locally!',
+      statusLine: 'AI captions generated!',
     );
   }
 

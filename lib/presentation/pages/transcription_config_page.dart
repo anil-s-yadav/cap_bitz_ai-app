@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
@@ -18,6 +18,7 @@ import '../widgets/language_picker_sheet.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/premium_sheet.dart';
 import '../widgets/real_video_preview.dart';
+import '../widgets/tokens_usage_sheet.dart';
 import '../widgets/top_bar_right_actions.dart';
 import 'model_manager_page.dart';
 import 'processing_page.dart';
@@ -217,6 +218,71 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                                       ),
                                     ),
                                   ),
+                                  if (_isIndicLanguage(
+                                        configState.languageCode,
+                                      ) &&
+                                      activeModel != null &&
+                                      !activeModel.recommendedForIndic)
+                                    InkWell(
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const ModelManagerPage(),
+                                        ),
+                                      ),
+                                      child: Container(
+                                        margin: const EdgeInsets.fromLTRB(
+                                          16,
+                                          0,
+                                          16,
+                                          8,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 9,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.gold.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: AppColors.gold.withValues(
+                                              alpha: 0.36,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.auto_awesome_rounded,
+                                              size: 16,
+                                              color: AppColors.goldBright,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                'Tip: Switch to Small Q5 (Hindi & Indic Pro) for highest Devanagari accuracy.',
+                                                style: AppTextStyles.caption
+                                                    .copyWith(
+                                                      color:
+                                                          AppColors.goldBright,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 18,
+                                              color: AppColors.goldBright,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -372,7 +438,7 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                                                         creditsState
                                                                 .isProSubscribed
                                                             ? 'Pro Unlimited'
-                                                            : '${AppConstants.captionGenerationCreditCost} Tokens • ${creditsState.credits} left',
+                                                            : '${TokenCostPolicy.tokensForDurationMs(video.durationMs)} Tokens • ${creditsState.credits} left',
                                                         maxLines: 1,
                                                         overflow: TextOverflow
                                                             .ellipsis,
@@ -428,27 +494,30 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: ActiveModelPill(
-                showTokens: false,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ModelManagerPage(),
-                  ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ActiveModelPill(
+                      showTokens: false,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ModelManagerPage(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    TokensPill(onTap: () => TokensUsageSheet.show(context)),
+                  ],
                 ),
               ),
             ),
           ),
           const SizedBox(width: 6),
-          Flexible(
-            flex: 0,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: TopBarRightActions(
-                onTokensTap: () => PremiumSheet.show(context),
-                onNotificationsTap: () => NotificationsSheet.show(context),
-                onPremiumTap: () => PremiumSheet.show(context),
-              ),
-            ),
+          TopBarRightActions(
+            onNotificationsTap: () => NotificationsSheet.show(context),
+            onPremiumTap: () => PremiumSheet.show(context),
           ),
         ],
       ),
@@ -476,13 +545,26 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
       ).push(MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()));
       return;
     }
-    if (!creditsState.isProSubscribed &&
-        creditsState.credits >= AppConstants.captionGenerationCreditCost) {
-      context.read<CreditsBloc>().add(
-        const SpendCreditsRequested(AppConstants.captionGenerationCreditCost),
-      );
-    }
     final video = configState.selectedVideo!;
+    final tokenCost = TokenCostPolicy.tokensForDurationMs(video.durationMs);
+    if (!creditsState.isProSubscribed) {
+      if (creditsState.credits < tokenCost) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Need $tokenCost tokens for ${TokenCostPolicy.bucketLabelForDurationMs(video.durationMs)} (${creditsState.credits} left). Watch an ad (+5) or Buy Premium!',
+            ),
+          ),
+        );
+        TokensUsageSheet.show(
+          context,
+          requiredTokens: tokenCost,
+          videoDurationMs: video.durationMs,
+        );
+        return;
+      }
+      context.read<CreditsBloc>().add(SpendCreditsRequested(tokenCost));
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BlocProvider(
@@ -545,6 +627,20 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
       ),
     );
   }
+
+  bool _isIndicLanguage(String code) => const {
+    'hi',
+    'mr',
+    'ne',
+    'sa',
+    'ta',
+    'te',
+    'bn',
+    'gu',
+    'pa',
+    'kn',
+    'ml',
+  }.contains(code);
 
   Future<void> _showPresetSheet(
     BuildContext context,

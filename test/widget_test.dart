@@ -1,6 +1,18 @@
+import 'dart:io';
+
 import 'package:cap_bitz/core/di/injection_container.dart';
+import 'package:cap_bitz/domain/entities/caption_cue.dart';
+import 'package:cap_bitz/domain/entities/caption_project.dart';
+import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:cap_bitz/main.dart';
+import 'package:cap_bitz/presentation/blocs/caption_editor/caption_editor_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/credits/credits_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/model_manager/model_manager_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/projects/projects_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/settings/settings_bloc.dart';
+import 'package:cap_bitz/presentation/pages/caption_editor_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,11 +46,23 @@ void main() {
       expect(find.text('Tokens'), findsOneWidget);
       expect(find.text('Premium'), findsOneWidget);
       expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-      // Tapping Tokens pill directly opens Buy Premium & tokens sheet
+      // Tapping Tokens pill opens shared Tokens & Usage Guide sheet
       await tester.tap(find.text('Tokens'));
       await tester.pumpAndSettle();
-      expect(find.text('CapBitz Pro & Paid Models'), findsOneWidget);
+      expect(find.text('Tokens & Usage Guide'), findsOneWidget);
+      expect(find.text('25 Tokens Remaining'), findsOneWidget);
+      expect(
+        find.text('+10 tokens added daily by default to your wallet.'),
+        findsOneWidget,
+      );
+      expect(find.text('Under 10 mins'), findsOneWidget);
+      expect(find.text('10 – 30 mins'), findsOneWidget);
+      expect(find.text('30 mins – 1 hour'), findsOneWidget);
+      expect(find.text('Over 1 hour'), findsOneWidget);
+      expect(find.text('Watch Ad (+5)'), findsOneWidget);
+      expect(find.text('Buy Premium • Unlimited'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
 
@@ -78,6 +102,27 @@ void main() {
         find.text('First 1 Month Free — All Pro Models Included'),
         findsOneWidget,
       );
+      expect(find.text('₹49'), findsOneWidget);
+      expect(find.text('₹99'), findsOneWidget);
+      expect(find.text('₹399'), findsOneWidget);
+      expect(find.text('₹799'), findsOneWidget);
+      expect(find.text('50% OFF'), findsNWidgets(2));
+      expect(find.text('Premium • Everything in Free + Extra'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Current Plan • Free'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Current Plan • Free'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cancel anytime'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Cancel anytime'), findsOneWidget);
+      expect(find.text('Safe & Secure'), findsOneWidget);
+      expect(find.text('Easy Refund'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
 
@@ -99,6 +144,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('PRO'), findsOneWidget);
       expect(find.text('Upgrade'), findsOneWidget);
+      expect(find.text('25 Tokens Remaining'), findsOneWidget);
+      expect(find.text('Tokens & Usage Guide'), findsOneWidget);
+      await tester.tap(find.text('Tokens & Usage Guide'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watch Ad (+5)'), findsOneWidget);
+      expect(find.text('Buy Premium • Unlimited'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
       expect(find.text('Country & Region'), findsOneWidget);
       expect(find.text('🇺🇸 United States'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -293,29 +346,112 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('View more').first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
 
       expect(find.text('Caption Templates'), findsOneWidget);
-      expect(find.text('Audio On'), findsOneWidget);
-      expect(find.text('Active Word Pop'), findsWidgets);
-      expect(find.text('Use on My Video'), findsOneWidget);
+      expect(find.text('6 Styles'), findsOneWidget);
+      // Top preview is removed: 'Use in My Video' stays inside modal bottom sheet until a card is tapped
+      expect(find.text('Use in My Video'), findsNothing);
+      expect(find.text('Active Word Pop'), findsOneWidget);
 
-      // Toggle audio mute button
+      // Filter by Hindi & Indic category
+      await tester.tap(find.text('Hindi & Indic'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hindi & Indic Pro'), findsOneWidget);
+
+      // Tap card to directly play preview in modal bottom sheet with audio + Use in My Video
+      await tester.tap(find.text('Hindi & Indic Pro'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Audio On'), findsOneWidget);
+      expect(find.text('Use in My Video'), findsOneWidget);
+
+      // Toggle audio mute button inside bottom sheet
       await tester.tap(find.text('Audio On'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Muted'), findsOneWidget);
 
-      // Filter by Hindi & Indic category (immediately visible next to All Styles)
-      await tester.tap(find.text('Hindi & Indic'));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(find.text('Hindi & Indic Pro'), findsWidgets);
-
-      // Navigate cleanly to Video Picker from Use on My Video
-      await tester.tap(find.text('Use on My Video'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      // Clicking Use in My Video closes bottom sheet and triggers video file selection
+      await tester.tap(find.text('Use in My Video'));
+      await tester.pumpAndSettle();
       expect(find.text('All Videos'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Regenerate in Editor shows duration-based token cost and deducts respective tokens',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final tmpDir = Directory.systemTemp.createTempSync('capbitz_regen_');
+      final videoFile = File('${tmpDir.path}/sample.mp4')
+        ..writeAsBytesSync(const [0, 1, 2, 3]);
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+
+      final project = CaptionProject(
+        id: 'proj_20m',
+        title: 'Long Interview',
+        videoPath: videoFile.path,
+        durationMs: 20 * 60 * 1000, // 20 mins -> 10 tokens
+        width: 1080,
+        height: 1920,
+        languageCode: 'hi',
+        density: CaptionDensity.shortFormReels,
+        modelId: 'base-q5_0',
+        cues: const [
+          CaptionCue(
+            id: 'c1',
+            startMs: 0,
+            endMs: 1200,
+            text: 'नमस्ते दोस्तो',
+            words: [WordTiming(word: 'नमस्ते', startMs: 0, endMs: 1200)],
+          ),
+        ],
+        style: CaptionStyleConfig.forPreset(CaptionPreset.activeWordHighlight),
+        lastEdited: DateTime.now(),
+        sceneKind: MockSceneKind.techPodcast,
+      );
+
+      final creditsBloc = sl<CreditsBloc>();
+      expect(creditsBloc.state.credits, 25);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: creditsBloc),
+            BlocProvider<ModelManagerBloc>.value(
+              value: sl<ModelManagerBloc>()..add(const LoadModelsRequested()),
+            ),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<SettingsBloc>.value(value: sl<SettingsBloc>()),
+            BlocProvider<CaptionEditorBloc>(
+              create: (_) =>
+                  sl<CaptionEditorBloc>()..add(EditorProjectLoaded(project)),
+            ),
+          ],
+          child: const MaterialApp(home: CaptionEditorPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Re-transcribe Audio in Hindi (10 Tokens)'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Re-transcribe Audio in Hindi (10 Tokens)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(creditsBloc.state.credits, 15);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

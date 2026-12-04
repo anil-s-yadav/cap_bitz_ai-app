@@ -21,6 +21,7 @@ import '../widgets/mock_video_canvas.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/premium_sheet.dart';
 import '../widgets/project_thumbnail.dart';
+import '../widgets/tokens_usage_sheet.dart';
 import '../widgets/top_bar_right_actions.dart';
 import 'caption_editor_page.dart';
 import 'caption_templates_page.dart';
@@ -346,19 +347,32 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Flexible(
-                        child: ActiveModelPill(
-                          onTap: _openModelManager,
-                          showTokens: false,
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ActiveModelPill(
+                                  onTap: _openModelManager,
+                                  showTokens: false,
+                                ),
+                                const SizedBox(width: 6),
+                                TokensPill(
+                                  onTap: () => TokensUsageSheet.show(context),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       TopBarRightActions(
-                        onTokensTap: () => PremiumSheet.show(context),
                         onNotificationsTap: () =>
                             NotificationsSheet.show(context),
                         onPremiumTap: () => PremiumSheet.show(context),
@@ -732,6 +746,19 @@ class _HomePageState extends State<HomePage> {
                         MockVideoCanvas(
                           sceneKind: template.sceneKind,
                           compact: true,
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.14),
+                                Colors.black.withValues(alpha: 0.62),
+                              ],
+                              stops: const [0.35, 1.0],
+                            ),
+                          ),
                         ),
                         if (cue != null)
                           CaptionOverlayRenderer(

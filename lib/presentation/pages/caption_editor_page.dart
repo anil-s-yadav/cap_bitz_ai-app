@@ -5,13 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
+import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/duration_formatter.dart';
 import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/caption_style_config.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
+import '../blocs/credits/credits_bloc.dart';
+import '../blocs/model_manager/model_manager_bloc.dart';
+import '../blocs/processing/processing_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
 import '../blocs/settings/settings_bloc.dart';
 import '../widgets/active_model_pill.dart';
@@ -23,7 +28,9 @@ import '../widgets/mock_video_canvas.dart';
 import '../widgets/project_thumbnail.dart';
 import '../widgets/segment_edit_sheet.dart';
 import '../widgets/srt_ass_preview_sheet.dart';
+import '../widgets/tokens_usage_sheet.dart';
 import 'model_manager_page.dart';
+import 'processing_page.dart';
 
 /// Full Caption Editor & Live Preview screen closely matching Screenshot 2.
 class CaptionEditorPage extends StatefulWidget {
@@ -1057,11 +1064,24 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                       context.read<CaptionEditorBloc>().add(
                         EditorLanguageChanged(picked),
                       );
+                      final hasLocalVideo = File(
+                        project.videoPath,
+                      ).existsSync();
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
                             'Language updated to ${WhisperLanguages.byCode(picked).name}',
                           ),
+                          action: hasLocalVideo
+                              ? SnackBarAction(
+                                  label: 'Re-transcribe',
+                                  onPressed: () => _retranscribeWithLanguage(
+                                    context,
+                                    project,
+                                    picked,
+                                  ),
+                                )
+                              : null,
                         ),
                       );
                     }
@@ -1074,6 +1094,49 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
               ],
             ),
           ),
+          if (File(project.videoPath).existsSync()) ...[
+            const SizedBox(height: 10),
+            BlocBuilder<CreditsBloc, CreditsState>(
+              builder: (context, creditsState) {
+                final regenCost = TokenCostPolicy.tokensForDurationMs(
+                  project.durationMs,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () => _retranscribeWithLanguage(
+                        context,
+                        project,
+                        project.languageCode,
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(
+                        creditsState.isProSubscribed
+                            ? 'Re-transcribe Audio in ${lang.name} (Unlimited)'
+                            : 'Re-transcribe Audio in ${lang.name} ($regenCost Tokens)',
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.emerald,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    if (!creditsState.isProSubscribed) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Regenerating uses $regenCost tokens (${TokenCostPolicy.bucketLabelForDurationMs(project.durationMs)}) • ${creditsState.credits} left',
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () => SrtAssPreviewSheet.show(context, project: project),
@@ -1089,6 +1152,70 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _retranscribeWithLanguage(
+    BuildContext context,
+    CaptionProject project,
+    String languageCode,
+  ) async {
+    final videoFile = File(project.videoPath);
+    if (!videoFile.existsSync()) return;
+
+    final creditsBloc = context.read<CreditsBloc>();
+    final regenCost = TokenCostPolicy.tokensForDurationMs(project.durationMs);
+    if (!creditsBloc.state.isProSubscribed) {
+      if (creditsBloc.state.credits < regenCost) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Need $regenCost tokens to regenerate (${creditsBloc.state.credits} left). Watch an ad (+5) or Buy Premium!',
+            ),
+          ),
+        );
+        TokensUsageSheet.show(
+          context,
+          requiredTokens: regenCost,
+          videoDurationMs: project.durationMs,
+        );
+        return;
+      }
+      creditsBloc.add(SpendCreditsRequested(regenCost));
+    }
+
+    await _videoController?.pause();
+    if (!context.mounted) return;
+    final activeModelId =
+        context.read<ModelManagerBloc>().state.activeModelId ?? project.modelId;
+    final mediaItem = MediaVideoItem(
+      id: 're_${project.id}',
+      title: project.title,
+      filePath: project.videoPath,
+      durationMs: project.durationMs,
+      width: project.width,
+      height: project.height,
+      sceneKind: project.sceneKind,
+      suggestedLanguageCode: languageCode,
+      hasAudioTrack: true,
+      thumbnailPath: project.thumbnailPath,
+    );
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider(
+          create: (_) => sl<ProcessingBloc>()
+            ..add(
+              StartProcessingRequested(
+                video: mediaItem,
+                languageCode: languageCode,
+                density: project.density,
+                preset: project.style.preset,
+                modelId: activeModelId,
+              ),
+            ),
+          child: const ProcessingPage(),
+        ),
       ),
     );
   }

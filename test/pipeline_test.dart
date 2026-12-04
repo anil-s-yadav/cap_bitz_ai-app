@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:cap_bitz/core/constants/token_cost_policy.dart';
 import 'package:cap_bitz/core/utils/cue_segmenter.dart';
 import 'package:cap_bitz/data/datasources/app_preferences.dart';
 import 'package:cap_bitz/data/datasources/caption_templates_catalog.dart';
 import 'package:cap_bitz/data/datasources/device_storage_service.dart';
 import 'package:cap_bitz/data/datasources/whisper_model_catalog.dart';
 import 'package:cap_bitz/data/repositories/local_model_repository.dart';
+import 'package:cap_bitz/data/repositories/local_transcription_repository.dart';
 import 'package:cap_bitz/domain/entities/ai_model_info.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +195,97 @@ void main() {
           expect(cue.endMs, greaterThan(cue.startMs));
         }
       }
+    });
+  });
+
+  group('LocalTranscriptionRepository language safeguards', () {
+    test('normalizes regional language codes to valid whisper.cpp codes', () {
+      expect(
+        LocalTranscriptionRepository.normalizeWhisperLanguageCode('hi'),
+        equals('hi'),
+      );
+      expect(
+        LocalTranscriptionRepository.normalizeWhisperLanguageCode('zh-TW'),
+        equals('zh'),
+      );
+      expect(
+        LocalTranscriptionRepository.normalizeWhisperLanguageCode('ht-HT'),
+        equals('ht'),
+      );
+      expect(
+        LocalTranscriptionRepository.normalizeWhisperLanguageCode('kk-KZ'),
+        equals('kk'),
+      );
+      expect(
+        LocalTranscriptionRepository.normalizeWhisperLanguageCode('mo'),
+        equals('ro'),
+      );
+      expect(
+        LocalTranscriptionRepository.normalizeWhisperLanguageCode(''),
+        equals('auto'),
+      );
+    });
+
+    test(
+      'provides pure Devanagari anchor prompt for Hindi to prevent Urdu script drift',
+      () {
+        final hiPrompt = LocalTranscriptionRepository.scriptAnchorPromptFor(
+          'hi',
+        );
+        expect(hiPrompt, isNotNull);
+        expect(hiPrompt!, contains('हिंदी'));
+        expect(RegExp(r'[\u0600-\u06FF]').hasMatch(hiPrompt), isFalse);
+
+        expect(
+          LocalTranscriptionRepository.scriptAnchorPromptFor('ta'),
+          contains('தமிழ்'),
+        );
+        expect(
+          LocalTranscriptionRepository.scriptAnchorPromptFor('en'),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'caps native CPU worker threads cleanly for heterogeneous mobile SoCs',
+      () {
+        expect(LocalTranscriptionRepository.recommendedThreadCount(2), 2);
+        expect(LocalTranscriptionRepository.recommendedThreadCount(4), 2);
+        expect(LocalTranscriptionRepository.recommendedThreadCount(6), 3);
+        expect(LocalTranscriptionRepository.recommendedThreadCount(8), 4);
+        expect(LocalTranscriptionRepository.recommendedThreadCount(12), 4);
+      },
+    );
+  });
+
+  group('TokenCostPolicy', () {
+    test('calculates tiered duration token costs accurately', () {
+      expect(TokenCostPolicy.tokensForDurationMs(0), 5);
+      expect(TokenCostPolicy.tokensForDurationMs(9 * 60 * 1000 + 59000), 5);
+      expect(TokenCostPolicy.tokensForDurationMs(10 * 60 * 1000), 10);
+      expect(TokenCostPolicy.tokensForDurationMs(30 * 60 * 1000), 10);
+      expect(TokenCostPolicy.tokensForDurationMs(30 * 60 * 1000 + 1), 20);
+      expect(TokenCostPolicy.tokensForDurationMs(60 * 60 * 1000), 20);
+      expect(TokenCostPolicy.tokensForDurationMs(60 * 60 * 1000 + 1), 35);
+      expect(TokenCostPolicy.tokensForDurationMs(120 * 60 * 1000), 35);
+    });
+
+    test('exposes human-readable labels for all pricing tiers', () {
+      expect(TokenCostPolicy.tiers.length, 4);
+      expect(TokenCostPolicy.bucketLabelForDurationMs(45000), 'Under 10 mins');
+      expect(
+        TokenCostPolicy.bucketLabelForDurationMs(20 * 60 * 1000),
+        '10 – 30 mins',
+      );
+      expect(
+        TokenCostPolicy.bucketLabelForDurationMs(45 * 60 * 1000),
+        '30 mins – 1 hour',
+      );
+      expect(
+        TokenCostPolicy.bucketLabelForDurationMs(75 * 60 * 1000),
+        'Over 1 hour',
+      );
     });
   });
 }

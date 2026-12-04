@@ -5,16 +5,76 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../blocs/credits/credits_bloc.dart';
 
-/// Right-aligned top bar cluster with interactive Tokens pill, Notification bell, and Premium button.
+/// Compact gold-rimmed pill showing current token balance (taps open Premium/top-up).
+class TokensPill extends StatelessWidget {
+  const TokensPill({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<CreditsBloc, CreditsState>(
+      builder: (context, state) {
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: AppColors.gold.withValues(alpha: 0.48),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.toll_rounded,
+                    size: 13.5,
+                    color: AppColors.goldBright,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    state.isProSubscribed ? 'PRO' : '${state.credits}',
+                    style: AppTextStyles.tabularTimestamp.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.goldBright,
+                    ),
+                  ),
+                  if (!state.isProSubscribed) ...[
+                    const SizedBox(width: 3),
+                    Text(
+                      'Tokens',
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Right-aligned top bar cluster with Notification bell and Premium button.
 class TopBarRightActions extends StatelessWidget {
   const TopBarRightActions({
     super.key,
-    this.onTokensTap,
     required this.onNotificationsTap,
     required this.onPremiumTap,
   });
 
-  final VoidCallback? onTokensTap;
   final VoidCallback onNotificationsTap;
   final VoidCallback onPremiumTap;
 
@@ -26,56 +86,6 @@ class TopBarRightActions extends StatelessWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (onTokensTap != null) ...[
-              InkWell(
-                onTap: onTokensTap,
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: AppColors.gold.withValues(alpha: 0.48),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.toll_rounded,
-                        size: 14,
-                        color: AppColors.goldBright,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        state.isProSubscribed ? 'PRO' : '${state.credits}',
-                        style: AppTextStyles.tabularTimestamp.copyWith(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.goldBright,
-                        ),
-                      ),
-                      if (!state.isProSubscribed) ...[
-                        const SizedBox(width: 3),
-                        Text(
-                          'Tokens',
-                          style: AppTextStyles.caption.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 7),
-            ],
             InkWell(
               onTap: onNotificationsTap,
               borderRadius: BorderRadius.circular(20),

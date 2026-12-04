@@ -194,7 +194,7 @@ class ProcessingPage extends StatelessWidget {
                           _PipelineStepRow(
                             stepNumber: 2,
                             title: ProcessingStage.transcribingLocally.title,
-                            subtitle: 'Whisper GGML • maxContext: 0',
+                            subtitle: 'CapBitz AI Engine • Word Timestamps',
                             isDone:
                                 state.stage.index >
                                 ProcessingStage.transcribingLocally.index,
@@ -362,6 +362,10 @@ class ProcessingPage extends StatelessWidget {
   }
 
   Widget _buildErrorCard(BuildContext context, ProcessingState state) {
+    final msg = state.errorMessage ?? 'Unable to process this video.';
+    final isAudioMissing =
+        msg.toLowerCase().contains('audio track') ||
+        msg.toLowerCase().contains('empty');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Container(
@@ -373,19 +377,22 @@ class ProcessingPage extends StatelessWidget {
         ),
         child: Column(
           children: [
-            const Icon(
-              Icons.volume_off_rounded,
+            Icon(
+              isAudioMissing
+                  ? Icons.volume_off_rounded
+                  : Icons.error_outline_rounded,
               color: AppColors.error,
               size: 38,
             ),
             const SizedBox(height: 12),
-            const Text('Audio Stream Missing', style: AppTextStyles.sheetTitle),
-            const SizedBox(height: 6),
             Text(
-              state.errorMessage ?? 'Unable to process this video.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.body,
+              isAudioMissing
+                  ? 'Audio Stream Missing'
+                  : 'AI Transcription Stopped',
+              style: AppTextStyles.sheetTitle,
             ),
+            const SizedBox(height: 6),
+            Text(msg, textAlign: TextAlign.center, style: AppTextStyles.body),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -397,7 +404,9 @@ class ProcessingPage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text('Choose Another Video'),
+              child: Text(
+                isAudioMissing ? 'Choose Another Video' : 'Go Back & Retry',
+              ),
             ),
           ],
         ),
