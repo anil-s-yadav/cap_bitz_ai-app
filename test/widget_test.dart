@@ -1,30 +1,266 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:cap_bitz/core/di/injection_container.dart';
+import 'package:cap_bitz/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:cap_bitz/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await configureDependencies();
   });
+
+  testWidgets(
+    'Shell tabs, top bar tokens, notifications, and Premium render cleanly',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      // First launch asks for Country & Language before entering the main flow
+      expect(find.text('1. Select Country'), findsOneWidget);
+      expect(find.text('2. Caption Language'), findsOneWidget);
+      await tester.tap(find.text('United States'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      // Top app bar shows model + amber tokens + notification bell + Premium CTA
+      expect(find.text('Base Q5'), findsOneWidget);
+      expect(find.text('25'), findsOneWidget);
+      expect(find.text('Premium'), findsOneWidget);
+      expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+
+      // Home screen renders 3-slide borderless hero carousel (Green -> Red -> Gold)
+      expect(find.text('Import Video'), findsNWidgets(2));
+      expect(find.text('AI Models'), findsOneWidget);
+      expect(find.text('🔥 Recent Projects'), findsOneWidget);
+
+      // Slide 2 (1 Month Free / Red)
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Get it now'), findsOneWidget);
+
+      // Slide 3 (Buy Premium / Gold)
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Go Premium'), findsOneWidget);
+
+      // Loops seamlessly forward back to Slide 1 (Green / Import Video)
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Import Video'), findsNWidgets(2));
+
+      // Open Notifications & Daily Tokens sheet
+      await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications & Daily Tokens'), findsOneWidget);
+      expect(find.text('25 Tokens Available'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
+
+      // Open Premium & 1-Month Free Trial sheet
+      await tester.tap(find.text('Premium'));
+      await tester.pumpAndSettle();
+      expect(find.text('CapBitz Pro & Paid Models'), findsOneWidget);
+      expect(
+        find.text('First 1 Month Free — All Pro Models Included'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('🔥 Caption Template'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('🔥 Caption Template'), findsOneWidget);
+
+      // Switch to Projects tab
+      await tester.tap(find.text('Projects'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent Projects'), findsOneWidget);
+      expect(find.text('11,000 Volts Safety Reel'), findsOneWidget);
+
+      // Switch to Settings tab
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('PRO'), findsOneWidget);
+      expect(find.text('Upgrade'), findsOneWidget);
+      expect(find.text('Country & Region'), findsOneWidget);
+      expect(find.text('🇺🇸 United States'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Clear Cache'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .last,
+      );
+      expect(find.text('Clear Cache'), findsOneWidget);
+      expect(find.text('11.30 MB'), findsOneWidget);
+
+      await tester.tap(find.text('Clear Cache'));
+      await tester.pumpAndSettle();
+      expect(find.text('0.00 MB'), findsOneWidget);
+
+      // System back from Settings tab returns to Home tab instead of exiting app
+      final NavigatorState navigator = tester.state(find.byType(Navigator));
+      await navigator.maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('🔥 Recent Projects'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Picker, Config, Processing, Editor, and Export render cleanly', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const CapBitzApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Import Video').last);
+    await tester.pumpAndSettle();
+    expect(find.text('All Videos'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('00:49'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI Captions'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Spoken Language'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hindi'), findsOneWidget);
+    await tester.tap(find.text('Hindi'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Generate Captions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Extracting Audio'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Export'), findsOneWidget);
+    // Credits spent from 25 -> 20 on top bar pill
+    expect(find.text('20'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Styles'));
+    await tester.pumpAndSettle();
+    expect(find.text('Creator Animation Presets'), findsOneWidget);
+
+    await tester.tap(find.text('Customize'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vertical Safe Position'), findsOneWidget);
+
+    await tester.tap(find.text('Export'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export Captioned Video'), findsOneWidget);
+    expect(find.text('Export to Gallery'), findsOneWidget);
+
+    await tester.tap(find.text('Export to Gallery'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved to Device Gallery!'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // Test Segment Edit sheet from Edit Text tab
+    await tester.tap(find.text('Edit Text'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Maan lijiye baarish mein').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Caption Cue'), findsOneWidget);
+    await tester.tap(find.text('Apply Changes'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'Model Manager displays 1-month trial and downloads paid Pro model',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('AI Models'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI Speech Models'), findsOneWidget);
+      expect(
+        find.text('1-Month Free Trial Active (30 days left)'),
+        findsOneWidget,
+      );
+      expect(find.text('Small Q5 (Hindi & Indic Pro)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Download (~190 MB)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Download (~190 MB)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Cancel'), findsOneWidget);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Set Active'), findsOneWidget);
+      await tester.tap(find.text('Set Active'));
+      await tester.pumpAndSettle();
+      expect(find.text('Active'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'App restart remembers Country & Language and skips first-launch screen',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('United States'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('🔥 Recent Projects'), findsOneWidget);
+
+      // Simulate full app restart by re-initializing DI & pumping fresh CapBitzApp
+      await configureDependencies();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text('1. Select Country'), findsNothing);
+      expect(find.text('🔥 Recent Projects'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('🇺🇸 United States'), findsOneWidget);
+    },
+  );
 }
