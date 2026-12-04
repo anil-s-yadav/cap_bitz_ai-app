@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    await configureDependencies();
+    await configureDependencies(useMocks: true);
   });
 
   testWidgets(
@@ -28,11 +28,19 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      // Top app bar shows model + amber tokens + notification bell + Premium CTA
+      // Top app bar shows separated model pill, clear Tokens pill, notification bell, and Premium CTA
       expect(find.text('Base Q5'), findsOneWidget);
       expect(find.text('25'), findsOneWidget);
+      expect(find.text('Tokens'), findsOneWidget);
       expect(find.text('Premium'), findsOneWidget);
       expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+
+      // Tapping Tokens pill directly opens Buy Premium & tokens sheet
+      await tester.tap(find.text('Tokens'));
+      await tester.pumpAndSettle();
+      expect(find.text('CapBitz Pro & Paid Models'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
 
       // Home screen renders 3-slide borderless hero carousel (Green -> Red -> Gold)
       expect(find.text('Import Video'), findsNWidgets(2));
@@ -250,7 +258,7 @@ void main() {
       expect(find.text('🔥 Recent Projects'), findsOneWidget);
 
       // Simulate full app restart by re-initializing DI & pumping fresh CapBitzApp
-      await configureDependencies();
+      await configureDependencies(useMocks: true);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const CapBitzApp());
       await tester.pumpAndSettle();
@@ -261,6 +269,54 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('🇺🇸 United States'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Caption Templates View more opens dedicated screen with filter, audio toggle & video flow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('🔥 Caption Template'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('View more').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Caption Templates'), findsOneWidget);
+      expect(find.text('Audio On'), findsOneWidget);
+      expect(find.text('Active Word Pop'), findsWidgets);
+      expect(find.text('Use on My Video'), findsOneWidget);
+
+      // Toggle audio mute button
+      await tester.tap(find.text('Audio On'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Muted'), findsOneWidget);
+
+      // Filter by Hindi & Indic category (immediately visible next to All Styles)
+      await tester.tap(find.text('Hindi & Indic'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Hindi & Indic Pro'), findsWidgets);
+
+      // Navigate cleanly to Video Picker from Use on My Video
+      await tester.tap(find.text('Use on My Video'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('All Videos'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

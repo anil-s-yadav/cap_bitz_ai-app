@@ -11,7 +11,7 @@ import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/caption_style_config.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
-import '../widgets/mock_video_canvas.dart';
+import '../widgets/project_thumbnail.dart';
 import '../widgets/srt_ass_preview_sheet.dart';
 import 'caption_editor_page.dart';
 import 'video_picker_page.dart';
@@ -292,8 +292,9 @@ class _ProjectCard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      MockVideoCanvas(
+                      ProjectThumbnail(
                         sceneKind: project.sceneKind,
+                        thumbnailPath: project.thumbnailPath,
                         compact: true,
                       ),
                       Positioned(

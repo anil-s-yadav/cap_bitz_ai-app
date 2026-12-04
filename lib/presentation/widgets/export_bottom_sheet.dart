@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
@@ -53,9 +54,9 @@ class ExportBottomSheet extends StatelessWidget {
             return switch (state.status) {
               ExportStatus.exporting => _buildProgressBody(context, state),
               ExportStatus.completed => _buildCompletedBody(context, state),
+              ExportStatus.failure => _buildFailureBody(context, state),
               ExportStatus.ready ||
-              ExportStatus.cancelled ||
-              ExportStatus.failure => _buildConfigBody(context, state),
+              ExportStatus.cancelled => _buildConfigBody(context, state),
             };
           },
         ),
@@ -314,12 +315,23 @@ class ExportBottomSheet extends StatelessWidget {
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Share sheet triggered (Dummy preview)'),
-                    ),
-                  );
+                onPressed: () async {
+                  final videoPath = state.outputVideoPath;
+                  if (videoPath == null || videoPath.isEmpty) return;
+                  try {
+                    await SharePlus.instance.share(
+                      ShareParams(
+                        files: [XFile(videoPath)],
+                        text: 'Captioned with CapBitz',
+                      ),
+                    );
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Could not share video: $e')),
+                      );
+                    }
+                  }
                 },
                 icon: const Icon(Icons.share_outlined, size: 18),
                 label: const Text('Share'),
@@ -359,6 +371,76 @@ class ExportBottomSheet extends StatelessWidget {
             'Done',
             style: TextStyle(color: AppColors.textSecondary),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFailureBody(BuildContext context, ExportState state) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 12),
+        Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            color: AppColors.error.withValues(alpha: 0.16),
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+          ),
+          child: const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.error,
+            size: 32,
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text('Export Failed', style: AppTextStyles.sheetTitle),
+        const SizedBox(height: 6),
+        Text(
+          state.errorMessage ?? 'Could not finish video rendering.',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.body,
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textSecondary,
+                  side: const BorderSide(color: AppColors.border),
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Close'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: () => context.read<ExportBloc>().add(
+                  StartExportRequested(project),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.emerald,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Retry Export',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

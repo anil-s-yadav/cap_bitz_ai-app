@@ -52,9 +52,16 @@ class NavigationCubit extends Cubit<NavigationState> {
   void showCountryLanguageSetup(bool show) =>
       emit(state.copyWith(showCountryLanguageGate: show));
 
-  Future<void> completeCountryLanguageSetup() async {
+  Future<void> completeCountryLanguageSetup({
+    bool requiresModelDownload = false,
+  }) async {
     await _preferences?.setCompletedFirstLaunch(true);
-    emit(state.copyWith(showCountryLanguageGate: false));
+    emit(
+      state.copyWith(
+        showCountryLanguageGate: false,
+        showOnboardingGate: requiresModelDownload,
+      ),
+    );
   }
 
   void showFirstLaunchOnboarding(bool show) =>

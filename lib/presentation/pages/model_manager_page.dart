@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -24,24 +22,26 @@ class ModelManagerPage extends StatelessWidget {
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // Subtle, controlled studio top-down spotlight (no harsh neon blobs)
+          // Subtle, controlled studio top-down spotlight (isolated in RepaintBoundary)
           Positioned(
             top: -110,
             left: 0,
             right: 0,
-            child: IgnorePointer(
-              child: Container(
-                height: 340,
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.2),
-                    radius: 0.95,
-                    colors: [
-                      const Color(0xFFD6B265).withValues(alpha: 0.14),
-                      const Color(0xFF282C3C).withValues(alpha: 0.20),
-                      Colors.transparent,
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
+            child: RepaintBoundary(
+              child: IgnorePointer(
+                child: Container(
+                  height: 340,
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.2),
+                      radius: 0.95,
+                      colors: [
+                        const Color(0xFFD6B265).withValues(alpha: 0.14),
+                        const Color(0xFF282C3C).withValues(alpha: 0.20),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.55, 1.0],
+                    ),
                   ),
                 ),
               ),
@@ -72,14 +72,17 @@ class ModelManagerPage extends StatelessWidget {
                                 )
                               else
                                 for (final model in state.models) ...[
-                                  _ModelCard(
-                                    model: model,
-                                    isActive: model.id == state.activeModelId,
-                                    hasPaidAccess:
-                                        creditsState.hasPaidModelAccess,
-                                    isTrialActive:
-                                        creditsState.hasTrialAccess &&
-                                        !creditsState.isProSubscribed,
+                                  RepaintBoundary(
+                                    child: _ModelCard(
+                                      key: ValueKey(model.id),
+                                      model: model,
+                                      isActive: model.id == state.activeModelId,
+                                      hasPaidAccess:
+                                          creditsState.hasPaidModelAccess,
+                                      isTrialActive:
+                                          creditsState.hasTrialAccess &&
+                                          !creditsState.isProSubscribed,
+                                    ),
                                   ),
                                   const SizedBox(height: 12),
                                 ],
@@ -342,6 +345,7 @@ class _ModelWeightVisual {
 
 class _ModelCard extends StatelessWidget {
   const _ModelCard({
+    super.key,
     required this.model,
     required this.isActive,
     required this.hasPaidAccess,
@@ -353,354 +357,353 @@ class _ModelCard extends StatelessWidget {
   final bool hasPaidAccess;
   final bool isTrialActive;
 
-  bool get _isLockedPaid => model.isPaidPro && !hasPaidAccess;
+  // Premium Play Billing will be connected later; keep Pro badges visible in UI
+  // while leaving every AI speech model functional for now.
+  bool get _isLockedPaid => false;
 
   @override
   Widget build(BuildContext context) {
     final pct = (model.progress * 100).round();
     final visual = _ModelWeightVisual.fromModel(model);
 
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          colors: [
+            Color.alphaBlend(
+              visual.mistColor.withValues(alpha: isActive ? 0.16 : 0.09),
+              AppColors.surface,
+            ),
+            AppColors.surface,
+            AppColors.surfaceElevated,
+          ],
+          stops: const [0.0, 0.45, 1.0],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: isActive
+              ? visual.accentColor.withValues(alpha: 0.60)
+              : Colors.white.withValues(alpha: 0.11),
+          width: isActive ? 1.2 : 0.9,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-          if (isActive || model.isPaidPro)
-            BoxShadow(
-              color: visual.mistColor.withValues(alpha: isActive ? 0.14 : 0.06),
-              blurRadius: isActive ? 22 : 16,
-              spreadRadius: 0,
+            color: (isActive ? visual.mistColor : Colors.black).withValues(
+              alpha: isActive ? 0.16 : 0.22,
             ),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  visual.mistColor.withValues(alpha: isActive ? 0.13 : 0.07),
-                  AppColors.surface.withValues(alpha: 0.88),
-                  AppColors.surfaceElevated.withValues(alpha: 0.72),
-                ],
-                stops: const [0.0, 0.45, 1.0],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: isActive
-                    ? visual.accentColor.withValues(alpha: 0.55)
-                    : Colors.white.withValues(alpha: 0.10),
-                width: isActive ? 1.2 : 0.9,
+      child: Stack(
+        children: [
+          // Subtle internal corner studio light whisper inside frosted glass
+          Positioned(
+            top: -42,
+            left: -32,
+            child: IgnorePointer(
+              child: Container(
+                width: 150,
+                height: 130,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      visual.mistColor.withValues(
+                        alpha: isActive ? 0.18 : 0.10,
+                      ),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
               ),
             ),
-            child: Stack(
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Subtle internal corner studio light whisper inside frosted glass
-                Positioned(
-                  top: -42,
-                  left: -32,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 150,
-                      height: 130,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            visual.mistColor.withValues(
-                              alpha: isActive ? 0.18 : 0.10,
+                        color: Colors.white.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(
+                        visual.icon,
+                        size: 19,
+                        color: visual.accentColor,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(model.title, style: AppTextStyles.sectionTitle),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${visual.tierTag} • ~${model.sizeMb.round()} MB'
+                            '${model.recommendedForIndic ? ' • Indic Pro' : ''}',
+                            style: AppTextStyles.caption.copyWith(
+                              color: visual.accentColor.withValues(alpha: 0.92),
+                              fontWeight: FontWeight.w600,
                             ),
-                            Colors.transparent,
-                          ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (isActive)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: visual.accentColor,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Text(
+                          'Active',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.onAccent,
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          model.isPaidPro && isTrialActive
+                              ? 'Free 1 Mo'
+                              : visual.tierTag,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: visual.accentColor,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  model.subtitle,
+                  style: AppTextStyles.body.copyWith(fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                if (model.isDownloading) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: model.progress,
+                      minHeight: 4.5,
+                      backgroundColor: Colors.white.withValues(alpha: 0.09),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        visual.accentColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${model.downloadedMb.toStringAsFixed(1)} / ${model.sizeMb.toStringAsFixed(0)} MB ($pct%)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.tabularTimestamp.copyWith(
+                            color: visual.accentColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () => context.read<ModelManagerBloc>().add(
+                          CancelModelDownloadRequested(model.id),
+                        ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 32),
+                        ),
+                        child: const Text(
+                          'Cancel',
+                          style: TextStyle(
+                            color: AppColors.redBright,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else if (_isLockedPaid)
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => PremiumSheet.show(context),
+                      icon: const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 18,
+                      ),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Unlock Pro (${model.priceLabel ?? "Premium"})',
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: AppColors.onAccent,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (model.isDownloaded)
+                  Row(
+                    children: [
+                      if (!isActive)
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => context
+                                .read<ModelManagerBloc>()
+                                .add(ActivateModelRequested(model.id)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.92,
+                              ),
+                              foregroundColor: AppColors.onAccent,
+                              elevation: 0,
+                              minimumSize: const Size.fromHeight(40),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Set Active',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.check_circle_rounded,
+                                size: 16,
+                                color: visual.accentColor,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Selected AI Engine',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    color: visual.accentColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        onPressed: () => context.read<ModelManagerBloc>().add(
+                          DeleteModelRequested(model.id),
+                        ),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.textMuted,
+                        ),
+                        tooltip: 'Delete model file',
+                      ),
+                    ],
+                  )
+                else ...[
+                  if (model.status == AiModelDownloadStatus.failed &&
+                      model.errorMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        model.errorMessage!,
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.redBright,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: () => context.read<ModelManagerBloc>().add(
+                        DownloadModelRequested(model.id),
+                      ),
+                      icon: Icon(
+                        model.status == AiModelDownloadStatus.failed
+                            ? Icons.refresh_rounded
+                            : Icons.download_rounded,
+                        size: 18,
+                      ),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          model.status == AiModelDownloadStatus.failed
+                              ? 'Retry Download (~${model.sizeMb.round()} MB)'
+                              : 'Download (~${model.sizeMb.round()} MB)',
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        backgroundColor:
+                            model.status == AiModelDownloadStatus.failed
+                            ? AppColors.red.withValues(alpha: 0.16)
+                            : Colors.white.withValues(alpha: 0.08),
+                        foregroundColor: AppColors.textPrimary,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        minimumSize: const Size.fromHeight(42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: model.status == AiModelDownloadStatus.failed
+                                ? AppColors.redBright.withValues(alpha: 0.45)
+                                : Colors.white.withValues(alpha: 0.14),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.06),
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            child: Icon(
-                              visual.icon,
-                              size: 19,
-                              color: visual.accentColor,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  model.title,
-                                  style: AppTextStyles.sectionTitle,
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${visual.tierTag} • ~${model.sizeMb.round()} MB'
-                                  '${model.recommendedForIndic ? ' • Indic Pro' : ''}',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: visual.accentColor.withValues(
-                                      alpha: 0.92,
-                                    ),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (isActive)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: visual.accentColor,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Text(
-                                'Active',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.onAccent,
-                                ),
-                              ),
-                            )
-                          else
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                model.isPaidPro && isTrialActive
-                                    ? 'Free 1 Mo'
-                                    : visual.tierTag,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: visual.accentColor,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        model.subtitle,
-                        style: AppTextStyles.body.copyWith(fontSize: 13),
-                      ),
-                      const SizedBox(height: 14),
-                      if (model.isDownloading) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: model.progress,
-                            minHeight: 4.5,
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.09,
-                            ),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              visual.accentColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${model.downloadedMb.toStringAsFixed(1)} / ${model.sizeMb.toStringAsFixed(0)} MB ($pct%)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.tabularTimestamp.copyWith(
-                                  color: visual.accentColor,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            TextButton(
-                              onPressed: () => context
-                                  .read<ModelManagerBloc>()
-                                  .add(CancelModelDownloadRequested(model.id)),
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                minimumSize: const Size(0, 32),
-                              ),
-                              child: const Text(
-                                'Cancel',
-                                style: TextStyle(
-                                  color: AppColors.redBright,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ] else if (_isLockedPaid)
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: () => PremiumSheet.show(context),
-                            icon: const Icon(
-                              Icons.workspace_premium_rounded,
-                              size: 18,
-                            ),
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Unlock Pro (${model.priceLabel ?? "Premium"})',
-                              ),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.gold,
-                              foregroundColor: AppColors.onAccent,
-                              elevation: 0,
-                              minimumSize: const Size.fromHeight(42),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (model.isDownloaded)
-                        Row(
-                          children: [
-                            if (!isActive)
-                              Expanded(
-                                child: ElevatedButton(
-                                  onPressed: () => context
-                                      .read<ModelManagerBloc>()
-                                      .add(ActivateModelRequested(model.id)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white.withValues(
-                                      alpha: 0.92,
-                                    ),
-                                    foregroundColor: AppColors.onAccent,
-                                    elevation: 0,
-                                    minimumSize: const Size.fromHeight(40),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: const FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      'Set Active',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              )
-                            else
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.check_circle_rounded,
-                                      size: 16,
-                                      color: visual.accentColor,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        'Selected AI Engine',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTextStyles.bodyMedium
-                                            .copyWith(
-                                              color: visual.accentColor,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: () => context
-                                  .read<ModelManagerBloc>()
-                                  .add(DeleteModelRequested(model.id)),
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                color: AppColors.textMuted,
-                              ),
-                              tooltip: 'Delete model file',
-                            ),
-                          ],
-                        )
-                      else
-                        SizedBox(
-                          width: double.infinity,
-                          child: TextButton.icon(
-                            onPressed: () => context
-                                .read<ModelManagerBloc>()
-                                .add(DownloadModelRequested(model.id)),
-                            icon: const Icon(Icons.download_rounded, size: 18),
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Download (~${model.sizeMb.round()} MB)',
-                              ),
-                            ),
-                            style: TextButton.styleFrom(
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.08,
-                              ),
-                              foregroundColor: AppColors.textPrimary,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              minimumSize: const Size.fromHeight(42),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                ],
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

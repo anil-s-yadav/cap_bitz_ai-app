@@ -168,7 +168,9 @@ class ModelManagerBloc extends Bloc<ModelManagerEvent, ModelManagerState> {
       for (final m in state.models)
         if (m.id == event.model.id) event.model else m,
     ];
-    final activeId = await _repository.getActiveModelId();
+    final activeId = (event.model.isDownloaded || state.activeModelId == null)
+        ? await _repository.getActiveModelId()
+        : state.activeModelId;
     emit(
       state.copyWith(
         models: updated,

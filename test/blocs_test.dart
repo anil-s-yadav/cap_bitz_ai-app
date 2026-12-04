@@ -34,13 +34,20 @@ void main() {
         );
         expect(bloc.state.canUndo, isTrue);
 
-        bloc.add(const EditorUndoRequested());
+        bloc.add(const EditorLanguageChanged('hi'));
         return Future<void>.delayed(Duration.zero, () {
-          expect(
-            bloc.state.project!.style.preset,
-            equals(CaptionPreset.pillBackground),
-          );
-          expect(bloc.state.canRedo, isTrue);
+          expect(bloc.state.project!.languageCode, equals('hi'));
+          bloc.add(const EditorUndoRequested());
+          return Future<void>.delayed(Duration.zero, () {
+            bloc.add(const EditorUndoRequested());
+            return Future<void>.delayed(Duration.zero, () {
+              expect(
+                bloc.state.project!.style.preset,
+                equals(CaptionPreset.pillBackground),
+              );
+              expect(bloc.state.canRedo, isTrue);
+            });
+          });
         });
       });
     });

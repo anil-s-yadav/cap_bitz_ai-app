@@ -21,6 +21,7 @@ class MediaVideoItem extends Equatable {
     required this.sceneKind,
     required this.suggestedLanguageCode,
     this.hasAudioTrack = true,
+    this.thumbnailPath,
   });
 
   final String id;
@@ -32,6 +33,7 @@ class MediaVideoItem extends Equatable {
   final MockSceneKind sceneKind;
   final String suggestedLanguageCode;
   final bool hasAudioTrack;
+  final String? thumbnailPath;
 
   bool get isPortrait => height >= width;
   String get resolutionLabel => '${width}x$height';
@@ -47,5 +49,6 @@ class MediaVideoItem extends Equatable {
     sceneKind,
     suggestedLanguageCode,
     hasAudioTrack,
+    thumbnailPath,
   ];
 }

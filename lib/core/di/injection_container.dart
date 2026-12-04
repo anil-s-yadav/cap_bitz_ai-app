@@ -1,10 +1,18 @@
 import 'package:get_it/get_it.dart';
 
 import '../../data/datasources/app_preferences.dart';
+import '../../data/datasources/device_storage_service.dart';
+import '../../data/datasources/media_probe_service.dart';
+import '../../data/datasources/noto_font_service.dart';
+import '../../data/repositories/ffmpeg_export_repository.dart';
+import '../../data/repositories/local_model_repository.dart';
+import '../../data/repositories/local_transcription_repository.dart';
+import '../../data/repositories/media_picker_service.dart';
 import '../../data/repositories/mock_export_repository.dart';
 import '../../data/repositories/mock_model_repository.dart';
 import '../../data/repositories/mock_project_repository.dart';
 import '../../data/repositories/mock_transcription_repository.dart';
+import '../../data/repositories/sqflite_project_repository.dart';
 import '../../domain/repositories/export_repository.dart';
 import '../../domain/repositories/model_repository.dart';
 import '../../domain/repositories/project_repository.dart';
@@ -19,27 +27,65 @@ import '../../presentation/blocs/processing/processing_bloc.dart';
 import '../../presentation/blocs/projects/projects_bloc.dart';
 import '../../presentation/blocs/settings/settings_bloc.dart';
 
-final GetIt sl = GetIt.instance;
+final sl = GetIt.instance;
 
-/// Registers all repositories and BLoCs.
-///
-/// Swap the mock repository registrations with real Whisper/FFmpeg/Sqflite
-/// implementations once UI review is finalized.
-Future<void> configureDependencies() async {
-  await sl.reset();
+/// Configures Clean Architecture dependencies.
+/// Set [useMocks] to `true` in unit/widget tests to bypass native plugins and network I/O.
+Future<void> configureDependencies({bool useMocks = false}) async {
+  if (sl.isRegistered<AppPreferences>()) {
+    await sl.reset();
+  }
 
-  final preferences = await AppPreferences.create();
-  sl.registerSingleton<AppPreferences>(preferences);
+  final prefs = await AppPreferences.create();
+  sl.registerSingleton<AppPreferences>(prefs);
 
-  // Repositories
-  sl.registerLazySingleton<ModelRepository>(() => MockModelRepository());
-  sl.registerLazySingleton<ProjectRepository>(() => MockProjectRepository());
-  sl.registerLazySingleton<TranscriptionRepository>(
-    () => MockTranscriptionRepository(),
-  );
-  sl.registerLazySingleton<ExportRepository>(() => MockExportRepository());
+  if (useMocks) {
+    sl.registerLazySingleton<ModelRepository>(() => MockModelRepository());
+    sl.registerLazySingleton<ProjectRepository>(() => MockProjectRepository());
+    sl.registerLazySingleton<TranscriptionRepository>(
+      () => MockTranscriptionRepository(),
+    );
+    sl.registerLazySingleton<ExportRepository>(() => MockExportRepository());
+  } else {
+    final storageService = DeviceStorageService();
+    final fontService = NotoFontService();
+    final probeService = MediaProbeService(storageService);
+    final localModelRepo = LocalModelRepository(
+      prefs: prefs,
+      storageService: storageService,
+    );
+    final sqfliteProjectRepo = SqfliteProjectRepository(
+      mediaProbeService: probeService,
+    );
 
-  // App-scoped BLoCs / Cubits
+    sl.registerSingleton<DeviceStorageService>(storageService);
+    sl.registerSingleton<NotoFontService>(fontService);
+    sl.registerSingleton<MediaProbeService>(probeService);
+    sl.registerSingleton<LocalModelRepository>(localModelRepo);
+    sl.registerSingleton<SqfliteProjectRepository>(sqfliteProjectRepo);
+
+    sl.registerSingleton<ModelRepository>(localModelRepo);
+    sl.registerSingleton<ProjectRepository>(sqfliteProjectRepo);
+    sl.registerLazySingleton<TranscriptionRepository>(
+      () => LocalTranscriptionRepository(
+        modelRepository: localModelRepo,
+        storageService: storageService,
+        mediaProbeService: probeService,
+      ),
+    );
+    sl.registerLazySingleton<ExportRepository>(
+      () => FfmpegExportRepository(
+        fontService: fontService,
+        storageService: storageService,
+        mediaProbeService: probeService,
+      ),
+    );
+    sl.registerLazySingleton<MediaPickerService>(
+      () =>
+          MediaPickerService(onImportFile: sqfliteProjectRepo.importLocalVideo),
+    );
+  }
+
   sl.registerLazySingleton<NavigationCubit>(
     () => NavigationCubit(preferences: sl<AppPreferences>()),
   );
@@ -54,11 +100,13 @@ Future<void> configureDependencies() async {
           ..add(const LoadProjectsRequested()),
   );
   sl.registerLazySingleton<SettingsBloc>(
-    () => SettingsBloc(preferences: sl<AppPreferences>()),
+    () => SettingsBloc(
+      preferences: sl<AppPreferences>(),
+      storageService: useMocks ? null : sl<DeviceStorageService>(),
+    ),
   );
   sl.registerLazySingleton<CreditsBloc>(() => CreditsBloc());
 
-  // Flow-scoped / Factory BLoCs
   sl.registerFactory<ImportConfigBloc>(() => ImportConfigBloc());
   sl.registerFactory<ProcessingBloc>(
     () => ProcessingBloc(
@@ -66,7 +114,9 @@ Future<void> configureDependencies() async {
       projectRepository: sl<ProjectRepository>(),
     ),
   );
-  sl.registerFactory<CaptionEditorBloc>(() => CaptionEditorBloc());
+  sl.registerFactory<CaptionEditorBloc>(
+    () => CaptionEditorBloc(projectRepository: sl<ProjectRepository>()),
+  );
   sl.registerFactory<ExportBloc>(
     () => ExportBloc(repository: sl<ExportRepository>()),
   );

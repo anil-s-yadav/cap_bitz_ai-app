@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../domain/entities/caption_cue.dart';
 import '../../../domain/entities/caption_project.dart';
 import '../../../domain/entities/caption_style_config.dart';
+import '../../../domain/repositories/project_repository.dart';
 
 enum EditorToolTab { editText, styles, customize, language }
 
@@ -131,6 +132,14 @@ final class EditorRedoRequested extends CaptionEditorEvent {
   const EditorRedoRequested();
 }
 
+final class EditorLanguageChanged extends CaptionEditorEvent {
+  const EditorLanguageChanged(this.languageCode);
+  final String languageCode;
+
+  @override
+  List<Object?> get props => [languageCode];
+}
+
 class CaptionEditorState extends Equatable {
   const CaptionEditorState({
     this.project,
@@ -202,7 +211,8 @@ class CaptionEditorState extends Equatable {
 }
 
 class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
-  CaptionEditorBloc() : super(const CaptionEditorState()) {
+  CaptionEditorBloc({this._projectRepository})
+    : super(const CaptionEditorState()) {
     on<EditorProjectLoaded>(_onLoaded);
     on<EditorPlayToggled>(_onPlayToggled);
     on<EditorPlaybackTicked>(_onTicked);
@@ -221,9 +231,12 @@ class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
     on<EditorCueAdded>(_onCueAdded);
     on<EditorStylePresetSelected>(_onPresetSelected);
     on<EditorStyleConfigUpdated>(_onStyleUpdated);
+    on<EditorLanguageChanged>(_onLanguageChanged);
     on<EditorUndoRequested>(_onUndo);
     on<EditorRedoRequested>(_onRedo);
   }
+
+  final ProjectRepository? _projectRepository;
 
   void _onLoaded(EditorProjectLoaded event, Emitter<CaptionEditorState> emit) {
     final initialPos = event.project.cues.isNotEmpty
@@ -277,13 +290,15 @@ class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
   ) {
     final current = state.project;
     if (current == null) return;
+    final stamped = updated.copyWith(lastEdited: DateTime.now());
     final nextUndo = [...state.undoStack, current];
     if (nextUndo.length > 25) {
       nextUndo.removeAt(0);
     }
+    _projectRepository?.saveProject(stamped);
     emit(
       state.copyWith(
-        project: updated.copyWith(lastEdited: DateTime.now()),
+        project: stamped,
         undoStack: nextUndo,
         redoStack: const [],
       ),
@@ -434,11 +449,21 @@ class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
     _commitProjectMutation(emit, p.copyWith(style: event.style));
   }
 
+  void _onLanguageChanged(
+    EditorLanguageChanged event,
+    Emitter<CaptionEditorState> emit,
+  ) {
+    final p = state.project;
+    if (p == null) return;
+    _commitProjectMutation(emit, p.copyWith(languageCode: event.languageCode));
+  }
+
   void _onUndo(EditorUndoRequested event, Emitter<CaptionEditorState> emit) {
     if (!state.canUndo || state.project == null) return;
     final previous = state.undoStack.last;
     final nextUndo = List<CaptionProject>.from(state.undoStack)..removeLast();
     final nextRedo = [...state.redoStack, state.project!];
+    _projectRepository?.saveProject(previous);
     emit(
       state.copyWith(
         project: previous,
@@ -453,6 +478,7 @@ class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
     final next = state.redoStack.last;
     final nextRedo = List<CaptionProject>.from(state.redoStack)..removeLast();
     final nextUndo = [...state.undoStack, state.project!];
+    _projectRepository?.saveProject(next);
     emit(
       state.copyWith(project: next, undoStack: nextUndo, redoStack: nextRedo),
     );

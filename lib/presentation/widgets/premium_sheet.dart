@@ -148,6 +148,13 @@ class PremiumSheet extends StatelessWidget {
                             const ActivateProPlanRequested(),
                           );
                           Navigator.of(context).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Google Play Billing will connect here soon — all features are unlocked for now!',
+                              ),
+                            ),
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.gold,

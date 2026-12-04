@@ -34,14 +34,21 @@ final class ImportConfigInitialized extends ImportConfigEvent {
     required this.video,
     required this.defaultLanguageCode,
     required this.defaultDensity,
+    this.initialPreset,
   });
 
   final MediaVideoItem video;
   final String defaultLanguageCode;
   final CaptionDensity defaultDensity;
+  final CaptionPreset? initialPreset;
 
   @override
-  List<Object?> get props => [video, defaultLanguageCode, defaultDensity];
+  List<Object?> get props => [
+    video,
+    defaultLanguageCode,
+    defaultDensity,
+    initialPreset,
+  ];
 }
 
 final class LanguageSelected extends ImportConfigEvent {
@@ -135,6 +142,7 @@ class ImportConfigBloc extends Bloc<ImportConfigEvent, ImportConfigState> {
               ? e.video.suggestedLanguageCode
               : e.defaultLanguageCode,
           density: e.defaultDensity,
+          preset: e.initialPreset,
         ),
       ),
     );

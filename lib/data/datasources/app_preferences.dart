@@ -14,6 +14,7 @@ class AppPreferences {
   static const String _keyLanguageCode = 'capbitz_default_language_code';
   static const String _keyDensity = 'capbitz_default_density';
   static const String _keyResolution = 'capbitz_default_resolution';
+  static const String _keyActiveModelId = 'capbitz_active_model_id';
 
   static Future<AppPreferences> create() async {
     final prefs = await SharedPreferences.getInstance();
@@ -58,4 +59,14 @@ class AppPreferences {
 
   Future<void> setDefaultResolution(ExportResolution resolution) =>
       _prefs.setString(_keyResolution, resolution.name);
+
+  String? get activeModelId => _prefs.getString(_keyActiveModelId);
+
+  Future<void> setActiveModelId(String? modelId) async {
+    if (modelId == null) {
+      await _prefs.remove(_keyActiveModelId);
+    } else {
+      await _prefs.setString(_keyActiveModelId, modelId);
+    }
+  }
 }

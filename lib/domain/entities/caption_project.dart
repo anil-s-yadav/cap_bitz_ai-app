@@ -22,6 +22,7 @@ class CaptionProject extends Equatable {
     required this.lastEdited,
     required this.sceneKind,
     this.headlineBanner,
+    this.thumbnailPath,
   });
 
   final String id;
@@ -38,6 +39,7 @@ class CaptionProject extends Equatable {
   final DateTime lastEdited;
   final MockSceneKind sceneKind;
   final String? headlineBanner;
+  final String? thumbnailPath;
 
   bool get isPortrait => height >= width;
 
@@ -50,6 +52,7 @@ class CaptionProject extends Equatable {
     CaptionStyleConfig? style,
     DateTime? lastEdited,
     String? headlineBanner,
+    String? thumbnailPath,
   }) {
     return CaptionProject(
       id: id,
@@ -66,6 +69,7 @@ class CaptionProject extends Equatable {
       lastEdited: lastEdited ?? this.lastEdited,
       sceneKind: sceneKind,
       headlineBanner: headlineBanner ?? this.headlineBanner,
+      thumbnailPath: thumbnailPath ?? this.thumbnailPath,
     );
   }
 
@@ -85,5 +89,6 @@ class CaptionProject extends Equatable {
     lastEdited,
     sceneKind,
     headlineBanner,
+    thumbnailPath,
   ];
 }

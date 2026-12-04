@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../data/datasources/app_preferences.dart';
+import '../../../data/datasources/device_storage_service.dart';
 import '../../../domain/entities/caption_style_config.dart';
 import '../../../domain/entities/whisper_language.dart';
 
@@ -49,6 +50,10 @@ final class ClearCacheRequested extends SettingsEvent {
   const ClearCacheRequested();
 }
 
+final class RefreshCacheSizeRequested extends SettingsEvent {
+  const RefreshCacheSizeRequested();
+}
+
 class SettingsState extends Equatable {
   const SettingsState({
     this.countryCode = 'IN',
@@ -91,18 +96,24 @@ class SettingsState extends Equatable {
 }
 
 class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
-  SettingsBloc({AppPreferences? preferences})
-    : _preferences = preferences,
-      super(
-        SettingsState(
-          countryCode: preferences?.countryCode ?? 'IN',
-          defaultLanguageCode: preferences?.defaultLanguageCode ?? 'auto',
-          defaultDensity:
-              preferences?.defaultDensity ?? CaptionDensity.shortFormReels,
-          defaultResolution:
-              preferences?.defaultResolution ?? ExportResolution.p1080,
-        ),
-      ) {
+  SettingsBloc({
+    AppPreferences? preferences,
+    DeviceStorageService? storageService,
+  }) : _preferences = preferences,
+       _storageService = storageService,
+       super(
+         SettingsState(
+           countryCode: preferences?.countryCode ?? 'IN',
+           defaultLanguageCode: preferences?.defaultLanguageCode ?? 'auto',
+           defaultDensity:
+               preferences?.defaultDensity ?? CaptionDensity.shortFormReels,
+           defaultResolution:
+               preferences?.defaultResolution ?? ExportResolution.p1080,
+           cacheSizeMb: storageService != null
+               ? 0.0
+               : AppConstants.mockInitialCacheMb,
+         ),
+       ) {
     on<DefaultCountryChanged>((e, emit) async {
       await _preferences?.setCountryCode(e.countryCode);
       emit(state.copyWith(countryCode: e.countryCode));
@@ -119,10 +130,27 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       await _preferences?.setDefaultResolution(e.resolution);
       emit(state.copyWith(defaultResolution: e.resolution));
     });
-    on<ClearCacheRequested>(
-      (e, emit) => emit(state.copyWith(cacheSizeMb: 0.0)),
-    );
+    on<RefreshCacheSizeRequested>((e, emit) async {
+      final storage = _storageService;
+      if (storage == null) return;
+      final sizeMb = await storage.getCacheSizeMb();
+      emit(state.copyWith(cacheSizeMb: sizeMb));
+    });
+    on<ClearCacheRequested>((e, emit) async {
+      final storage = _storageService;
+      if (storage != null) {
+        await storage.clearWorkCache();
+        final sizeMb = await storage.getCacheSizeMb();
+        emit(state.copyWith(cacheSizeMb: sizeMb));
+      } else {
+        emit(state.copyWith(cacheSizeMb: 0.0));
+      }
+    });
+    if (storageService != null) {
+      add(const RefreshCacheSizeRequested());
+    }
   }
 
   final AppPreferences? _preferences;
+  final DeviceStorageService? _storageService;
 }

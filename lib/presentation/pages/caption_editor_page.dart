@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/constants/whisper_languages.dart';
 import '../../core/theme/app_colors.dart';
@@ -18,6 +20,7 @@ import '../widgets/checkerboard_backdrop.dart';
 import '../widgets/export_bottom_sheet.dart';
 import '../widgets/language_picker_sheet.dart';
 import '../widgets/mock_video_canvas.dart';
+import '../widgets/project_thumbnail.dart';
 import '../widgets/segment_edit_sheet.dart';
 import '../widgets/srt_ass_preview_sheet.dart';
 import 'model_manager_page.dart';
@@ -32,18 +35,76 @@ class CaptionEditorPage extends StatefulWidget {
 
 class _CaptionEditorPageState extends State<CaptionEditorPage> {
   Timer? _playbackTimer;
+  VideoPlayerController? _videoController;
+  String? _initializedVideoPath;
+  bool _videoReady = false;
   bool _draggingPositionSlider = false;
+  bool _internalTickUpdating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = context.read<CaptionEditorBloc>().state;
+      final proj = state.project;
+      if (proj != null) {
+        _ensureVideoInitialized(proj, state.isMuted, state.positionMs);
+      }
+    });
+  }
 
   @override
   void dispose() {
     _playbackTimer?.cancel();
+    _videoController?.dispose();
     super.dispose();
+  }
+
+  Future<void> _ensureVideoInitialized(
+    CaptionProject project,
+    bool isMuted,
+    int positionMs,
+  ) async {
+    if (_initializedVideoPath == project.videoPath) return;
+    _initializedVideoPath = project.videoPath;
+
+    await _videoController?.dispose();
+    _videoController = null;
+    if (mounted && _videoReady) {
+      setState(() => _videoReady = false);
+    }
+
+    final file = File(project.videoPath);
+    if (!file.existsSync()) return;
+
+    final controller = VideoPlayerController.file(file);
+    _videoController = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.setVolume(isMuted ? 0.0 : 1.0);
+      await controller.seekTo(Duration(milliseconds: positionMs));
+      if (mounted && _videoController == controller) {
+        setState(() => _videoReady = true);
+      }
+    } catch (_) {
+      if (mounted && _videoController == controller) {
+        setState(() => _videoReady = false);
+      }
+    }
   }
 
   void _syncPlaybackTimer(bool isPlaying) {
     if (isPlaying && _playbackTimer == null) {
       _playbackTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
-        if (mounted) {
+        if (!mounted) return;
+        final ctrl = _videoController;
+        if (ctrl != null && _videoReady && ctrl.value.isInitialized) {
+          final realMs = ctrl.value.position.inMilliseconds;
+          _internalTickUpdating = true;
+          context.read<CaptionEditorBloc>().add(EditorSeeked(realMs));
+        } else {
           context.read<CaptionEditorBloc>().add(const EditorPlaybackTicked(50));
         }
       });
@@ -63,8 +124,32 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<CaptionEditorBloc, CaptionEditorState>(
-      listenWhen: (prev, curr) => prev.isPlaying != curr.isPlaying,
-      listener: (context, state) => _syncPlaybackTimer(state.isPlaying),
+      listener: (context, state) {
+        final proj = state.project;
+        if (proj != null && _initializedVideoPath != proj.videoPath) {
+          _ensureVideoInitialized(proj, state.isMuted, state.positionMs);
+        }
+
+        final ctrl = _videoController;
+        if (ctrl != null && _videoReady && ctrl.value.isInitialized) {
+          ctrl.setVolume(state.isMuted ? 0.0 : 1.0);
+          if (state.isPlaying && !ctrl.value.isPlaying) {
+            ctrl.play();
+          } else if (!state.isPlaying && ctrl.value.isPlaying) {
+            ctrl.pause();
+          }
+
+          if (_internalTickUpdating) {
+            _internalTickUpdating = false;
+          } else {
+            final currentCtrlMs = ctrl.value.position.inMilliseconds;
+            if ((currentCtrlMs - state.positionMs).abs() > 140) {
+              ctrl.seekTo(Duration(milliseconds: state.positionMs));
+            }
+          }
+        }
+        _syncPlaybackTimer(state.isPlaying);
+      },
       builder: (context, state) {
         final project = state.project;
         if (project == null) {
@@ -205,11 +290,28 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                MockVideoCanvas(
-                  sceneKind: project.sceneKind,
-                  positionMs: state.positionMs,
-                  headlineBanner: project.headlineBanner,
-                ),
+                if (_videoController != null &&
+                    _videoReady &&
+                    _videoController!.value.isInitialized)
+                  FittedBox(
+                    fit: BoxFit.cover,
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(
+                      width: _videoController!.value.size.width > 0
+                          ? _videoController!.value.size.width
+                          : project.width.toDouble(),
+                      height: _videoController!.value.size.height > 0
+                          ? _videoController!.value.size.height
+                          : project.height.toDouble(),
+                      child: VideoPlayer(_videoController!),
+                    ),
+                  )
+                else
+                  MockVideoCanvas(
+                    sceneKind: project.sceneKind,
+                    positionMs: state.positionMs,
+                    headlineBanner: project.headlineBanner,
+                  ),
                 CaptionOverlayRenderer(
                   cue: state.activeCue,
                   positionMs: state.positionMs,
@@ -460,9 +562,9 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                                   children: [
                                     for (var i = 0; i < 8; i++)
                                       Expanded(
-                                        child: MockVideoCanvas(
+                                        child: ProjectThumbnail(
                                           sceneKind: project.sceneKind,
-                                          positionMs: i * 1200,
+                                          thumbnailPath: project.thumbnailPath,
                                           compact: true,
                                         ),
                                       ),
@@ -952,10 +1054,13 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                       selectedCode: project.languageCode,
                     );
                     if (picked != null && context.mounted) {
+                      context.read<CaptionEditorBloc>().add(
+                        EditorLanguageChanged(picked),
+                      );
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'Language set to ${WhisperLanguages.byCode(picked).name} (Dummy preview)',
+                            'Language updated to ${WhisperLanguages.byCode(picked).name}',
                           ),
                         ),
                       );

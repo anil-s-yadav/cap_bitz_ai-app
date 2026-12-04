@@ -9,8 +9,8 @@ import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/duration_formatter.dart';
+import '../../data/datasources/caption_templates_catalog.dart';
 import '../../domain/entities/caption_project.dart';
-import '../../domain/entities/caption_style_config.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
@@ -20,8 +20,10 @@ import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/mock_video_canvas.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/premium_sheet.dart';
+import '../widgets/project_thumbnail.dart';
 import '../widgets/top_bar_right_actions.dart';
 import 'caption_editor_page.dart';
+import 'caption_templates_page.dart';
 import 'model_manager_page.dart';
 import 'video_picker_page.dart';
 
@@ -109,6 +111,16 @@ class _HomePageState extends State<HomePage> {
     ).push(MaterialPageRoute<void>(builder: (_) => const VideoPickerPage()));
   }
 
+  void _openCaptionTemplates([String? initialTemplateId]) {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            CaptionTemplatesPage(initialTemplateId: initialTemplateId),
+      ),
+    );
+  }
+
   void _openEditor(CaptionProject project) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -132,9 +144,9 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                _buildRecentProjectsSection(),
-                const SizedBox(height: 22),
                 _buildCaptionTemplatesSection(),
+                const SizedBox(height: 22),
+                _buildRecentProjectsSection(),
               ]),
             ),
           ),
@@ -339,10 +351,14 @@ class _HomePageState extends State<HomePage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Flexible(
-                        child: ActiveModelPill(onTap: _openModelManager),
+                        child: ActiveModelPill(
+                          onTap: _openModelManager,
+                          showTokens: false,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       TopBarRightActions(
+                        onTokensTap: () => PremiumSheet.show(context),
                         onNotificationsTap: () =>
                             NotificationsSheet.show(context),
                         onPremiumTap: () => PremiumSheet.show(context),
@@ -560,8 +576,9 @@ class _HomePageState extends State<HomePage> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              MockVideoCanvas(
+                              ProjectThumbnail(
                                 sceneKind: project.sceneKind,
+                                thumbnailPath: project.thumbnailPath,
                                 compact: true,
                               ),
                               Container(
@@ -644,129 +661,117 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildCaptionTemplatesSection() {
-    return BlocBuilder<ProjectsBloc, ProjectsState>(
-      builder: (context, state) {
-        final baseProject = state.projects.firstOrNull;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final templates = CaptionTemplatesCatalog.all;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    '🔥 Caption Template',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.sectionTitle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: _openVideoPicker,
-                  child: Row(
-                    children: [
-                      Text(
-                        'View more',
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: AppColors.textSecondary,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            const Expanded(
+              child: Text(
+                '🔥 Caption Template',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.sectionTitle,
+              ),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 164,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: CaptionPreset.values.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) {
-                  final preset = CaptionPreset.values[index];
-                  final style = CaptionStyleConfig.forPreset(preset);
-                  final cue = baseProject?.cues.firstOrNull;
-                  return GestureDetector(
-                    onTap: () {
-                      if (baseProject != null) {
-                        _openEditor(baseProject.copyWith(style: style));
-                      } else {
-                        _openVideoPicker();
-                      }
-                    },
-                    child: Container(
-                      width: 108,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.16),
-                          width: 1.1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.26),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(11),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            MockVideoCanvas(
-                              sceneKind: MockSceneKind
-                                  .values[index % MockSceneKind.values.length],
-                              compact: true,
-                            ),
-                            if (cue != null)
-                              CaptionOverlayRenderer(
-                                cue: cue,
-                                positionMs: cue.startMs + 500,
-                                style: style,
-                                scaleFactor: 0.44,
-                              ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 5,
-                                ),
-                                color: Colors.black.withValues(alpha: 0.65),
-                                child: Text(
-                                  preset.displayName,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+            const SizedBox(width: 8),
+            InkWell(
+              onTap: _openCaptionTemplates,
+              child: Row(
+                children: [
+                  Text(
+                    'View more',
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.textSecondary,
                     ),
-                  );
-                },
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
               ),
             ),
           ],
-        );
-      },
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 164,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: templates.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final template = templates[index];
+              final cue = template.sampleCues.firstOrNull;
+              return GestureDetector(
+                onTap: () => _openCaptionTemplates(template.id),
+                child: Container(
+                  width: 108,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      width: 1.1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.26),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MockVideoCanvas(
+                          sceneKind: template.sceneKind,
+                          compact: true,
+                        ),
+                        if (cue != null)
+                          CaptionOverlayRenderer(
+                            cue: cue,
+                            positionMs: cue.startMs + 500,
+                            style: template.style,
+                            scaleFactor: 0.44,
+                          ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 5,
+                            ),
+                            color: Colors.black.withValues(alpha: 0.65),
+                            child: Text(
+                              template.title,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

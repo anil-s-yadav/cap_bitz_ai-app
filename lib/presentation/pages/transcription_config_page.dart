@@ -15,9 +15,9 @@ import '../blocs/processing/processing_bloc.dart';
 import '../widgets/active_model_pill.dart';
 import '../widgets/checkerboard_backdrop.dart';
 import '../widgets/language_picker_sheet.dart';
-import '../widgets/mock_video_canvas.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/premium_sheet.dart';
+import '../widgets/real_video_preview.dart';
 import '../widgets/top_bar_right_actions.dart';
 import 'model_manager_page.dart';
 import 'processing_page.dart';
@@ -69,10 +69,11 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  MockVideoCanvas(
+                                  RealVideoPreview(
+                                    videoPath: video.filePath,
                                     sceneKind: video.sceneKind,
-                                    positionMs: _previewPlaying ? 2400 : 800,
-                                    showWatermark: false,
+                                    thumbnailPath: video.thumbnailPath,
+                                    isPlaying: _previewPlaying,
                                   ),
                                   Center(
                                     child: Container(
@@ -428,6 +429,7 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: ActiveModelPill(
+                showTokens: false,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const ModelManagerPage(),
@@ -436,10 +438,17 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          TopBarRightActions(
-            onNotificationsTap: () => NotificationsSheet.show(context),
-            onPremiumTap: () => PremiumSheet.show(context),
+          const SizedBox(width: 6),
+          Flexible(
+            flex: 0,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: TopBarRightActions(
+                onTokensTap: () => PremiumSheet.show(context),
+                onNotificationsTap: () => NotificationsSheet.show(context),
+                onPremiumTap: () => PremiumSheet.show(context),
+              ),
+            ),
           ),
         ],
       ),
@@ -452,20 +461,27 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
     String? modelId,
     CreditsState creditsState,
   ) {
-    if (modelId == null) {
+    final modelState = context.read<ModelManagerBloc>().state;
+    final activeModel = modelState.activeModel;
+    if (modelId == null || activeModel == null || !activeModel.isDownloaded) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please download and activate an AI Speech Model first.',
+          ),
+        ),
+      );
       Navigator.of(
         context,
       ).push(MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()));
       return;
     }
     if (!creditsState.isProSubscribed &&
-        creditsState.credits < AppConstants.captionGenerationCreditCost) {
-      PremiumSheet.show(context);
-      return;
+        creditsState.credits >= AppConstants.captionGenerationCreditCost) {
+      context.read<CreditsBloc>().add(
+        const SpendCreditsRequested(AppConstants.captionGenerationCreditCost),
+      );
     }
-    context.read<CreditsBloc>().add(
-      const SpendCreditsRequested(AppConstants.captionGenerationCreditCost),
-    );
     final video = configState.selectedVideo!;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
