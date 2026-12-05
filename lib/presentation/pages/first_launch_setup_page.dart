@@ -210,7 +210,7 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'App menus always stay in English. Pick your country and default video subtitle language to tailor templates, fonts, and AI models.',
+                        'Pick your country and default video subtitle language to tailor templates, fonts, and AI models.',
                         style: AppTextStyles.body,
                       ),
                       const SizedBox(height: 20),
@@ -237,21 +237,14 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 50),
                       _SetupSectionHeader(
                         stepLabel: '2. Caption Language',
                         actionLabel: 'All languages',
                         accentColor: AppColors.goldBright,
                         onActionTap: _openAllLanguages,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'For video subtitles & templates only — app interface stays in English',
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.emeraldBright,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,

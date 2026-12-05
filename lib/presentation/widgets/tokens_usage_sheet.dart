@@ -238,28 +238,49 @@ class TokensUsageSheet extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
+                          flex: 4,
                           child: OutlinedButton.icon(
-                            onPressed: () {
-                              context.read<CreditsBloc>().add(
-                                const ClaimBonusAdCreditsRequested(),
-                              );
-                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '+${TokenCostPolicy.watchAdRewardTokens} tokens added! (${state.credits + TokenCostPolicy.watchAdRewardTokens} remaining)',
-                                  ),
-                                ),
-                              );
-                            },
+                            onPressed: state.isProSubscribed
+                                ? null
+                                : () {
+                                    context.read<CreditsBloc>().add(
+                                      const ClaimBonusAdCreditsRequested(),
+                                    );
+                                    ScaffoldMessenger.maybeOf(context)
+                                      ?..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            '+${TokenCostPolicy.watchAdRewardTokens} tokens added! (${state.credits + TokenCostPolicy.watchAdRewardTokens} remaining)',
+                                          ),
+                                        ),
+                                      );
+                                  },
                             icon: const Icon(
                               Icons.ondemand_video_rounded,
-                              size: 18,
+                              size: 16,
                               color: AppColors.goldBright,
                             ),
-                            label: const Text('Watch Ad (+5)'),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                state.isProSubscribed
+                                    ? 'Ad-Free Pro'
+                                    : 'Watch Ad (+5)',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.goldBright,
                               side: const BorderSide(color: AppColors.gold),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -269,7 +290,7 @@ class TokensUsageSheet extends StatelessWidget {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          flex: 2,
+                          flex: 5,
                           child: ElevatedButton.icon(
                             onPressed: () {
                               Navigator.of(context).pop();
@@ -277,20 +298,28 @@ class TokensUsageSheet extends StatelessWidget {
                             },
                             icon: const Icon(
                               Icons.workspace_premium_rounded,
-                              size: 18,
+                              size: 17,
                             ),
-                            label: Text(
-                              state.isProSubscribed
-                                  ? 'Pro Unlimited Active'
-                                  : 'Buy Premium • Unlimited',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13.5,
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                state.isProSubscribed
+                                    ? 'Pro Unlimited Active'
+                                    : 'Buy Premium • Unlimited',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.gold,
                               foregroundColor: AppColors.onAccent,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),

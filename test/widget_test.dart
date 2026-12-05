@@ -9,14 +9,17 @@ import 'package:cap_bitz/presentation/blocs/caption_editor/caption_editor_bloc.d
 import 'package:cap_bitz/presentation/blocs/credits/credits_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/model_manager/model_manager_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/projects/projects_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/processing/processing_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/settings/settings_bloc.dart';
 import 'package:cap_bitz/presentation/pages/caption_editor_page.dart';
+import 'package:cap_bitz/presentation/pages/processing_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/test_di.dart';
+import 'mocks/mock_seed_data.dart';
 
 void main() {
   setUp(() async {
@@ -38,11 +41,10 @@ void main() {
       expect(find.text('1. Select Country'), findsOneWidget);
       expect(find.text('2. Caption Language'), findsOneWidget);
       expect(
-        find.text(
-          'For video subtitles & templates only — app interface stays in English',
-        ),
+        find.textContaining('default video subtitle language'),
         findsOneWidget,
       );
+      expect(find.textContaining('Subtitles:'), findsOneWidget);
       expect(find.text('Hinglish • Hindi + English'), findsOneWidget);
       await tester.tap(find.text('United States'));
       await tester.pumpAndSettle();
@@ -51,7 +53,7 @@ void main() {
 
       // Top app bar shows separated model pill, clear Tokens pill, notification bell, and Premium CTA
       expect(find.text('Base Q5'), findsOneWidget);
-      expect(find.text('25'), findsOneWidget);
+      expect(find.text('20'), findsOneWidget);
       expect(find.text('Tokens'), findsOneWidget);
       expect(find.text('Premium'), findsOneWidget);
       expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
@@ -61,7 +63,7 @@ void main() {
       await tester.tap(find.text('Tokens'));
       await tester.pumpAndSettle();
       expect(find.text('Tokens & Usage Guide'), findsOneWidget);
-      expect(find.text('25 Tokens Remaining'), findsOneWidget);
+      expect(find.text('20 Tokens Remaining'), findsOneWidget);
       expect(
         find.text('+10 tokens added daily by default to your wallet.'),
         findsOneWidget,
@@ -99,7 +101,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.notifications_none_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Notifications & Daily Tokens'), findsOneWidget);
-      expect(find.text('25 Tokens Available'), findsOneWidget);
+      expect(find.text('20 Tokens Available'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
 
@@ -153,7 +155,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('PRO'), findsOneWidget);
       expect(find.text('Upgrade'), findsOneWidget);
-      expect(find.text('25 Tokens Remaining'), findsOneWidget);
+      expect(find.text('20 Tokens Remaining'), findsOneWidget);
       final settingsScrollable = find
           .descendant(
             of: find.byType(ListView),
@@ -260,8 +262,8 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(find.text('Export'), findsOneWidget);
-    // Credits spent from 25 -> 20 on top bar pill
-    expect(find.text('20'), findsOneWidget);
+    // Credits spent from 20 -> 15 on top bar pill
+    expect(find.text('15'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Styles'));
@@ -315,6 +317,12 @@ void main() {
         find.text('1-Month Free Trial Active (30 days left)'),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.text('Small Q5 (Hindi & Indic Pro)'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Small Q5 (Hindi & Indic Pro)'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Download (~190 MB)'));
@@ -458,7 +466,7 @@ void main() {
       );
 
       final creditsBloc = sl<CreditsBloc>();
-      expect(creditsBloc.state.credits, 25);
+      expect(creditsBloc.state.credits, 20);
 
       await tester.pumpWidget(
         MultiBlocProvider(
@@ -489,10 +497,129 @@ void main() {
       await tester.tap(find.text('Re-transcribe Audio in Hindi (10 Tokens)'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(creditsBloc.state.credits, 15);
+      expect(creditsBloc.state.credits, 10);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Insufficient tokens opens Watch Ad (+5) sheet and processing failure refunds tokens',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final tmpVideo = File(
+        '${Directory.systemTemp.path}/capbitz_refund_${DateTime.now().microsecondsSinceEpoch}.mp4',
+      )..writeAsBytesSync(const [0, 1, 2, 3]);
+      addTearDown(() {
+        if (tmpVideo.existsSync()) tmpVideo.deleteSync();
+      });
+
+      final project = CaptionProject(
+        id: 'proj_insufficient',
+        title: 'Long Video',
+        videoPath: tmpVideo.path,
+        durationMs: 20 * 60 * 1000, // 20 mins -> 10 tokens
+        width: 1080,
+        height: 1920,
+        languageCode: 'hi',
+        density: CaptionDensity.shortFormReels,
+        modelId: 'base-q5_0',
+        cues: const [
+          CaptionCue(
+            id: 'c1',
+            startMs: 0,
+            endMs: 1200,
+            text: 'Hello',
+            words: [WordTiming(word: 'Hello', startMs: 0, endMs: 1200)],
+          ),
+        ],
+        style: CaptionStyleConfig.forPreset(CaptionPreset.activeWordHighlight),
+        lastEdited: DateTime.now(),
+        sceneKind: MockSceneKind.techPodcast,
+      );
+
+      final creditsBloc = sl<CreditsBloc>()
+        ..add(const SpendCreditsRequested(15));
+      await tester.pump();
+      expect(creditsBloc.state.credits, 5);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: creditsBloc),
+            BlocProvider<ModelManagerBloc>.value(
+              value: sl<ModelManagerBloc>()..add(const LoadModelsRequested()),
+            ),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<SettingsBloc>.value(value: sl<SettingsBloc>()),
+            BlocProvider<CaptionEditorBloc>(
+              create: (_) =>
+                  sl<CaptionEditorBloc>()..add(EditorProjectLoaded(project)),
+            ),
+          ],
+          child: const MaterialApp(home: CaptionEditorPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Re-transcribe Audio in Hindi (10 Tokens)'));
+      await tester.pumpAndSettle();
+
+      // Insufficient balance opens Tokens & Usage Guide sheet with shortfall info
+      expect(
+        find.text('Need 10 tokens for 10 – 30 mins video (5 more required).'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Watch Ad (+5)'));
+      await tester.pumpAndSettle();
+      expect(creditsBloc.state.credits, 10);
+      expect(find.text('10 Tokens Remaining'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
+
+      // Processing failure automatically refunds spent tokens
+      final silentVideo = MockSeedData.galleryVideos().firstWhere(
+        (v) => !v.hasAudioTrack,
+      );
+      creditsBloc.add(const SpendCreditsRequested(5));
+      await tester.pump();
+      expect(creditsBloc.state.credits, 5);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: creditsBloc),
+            BlocProvider<ModelManagerBloc>.value(value: sl<ModelManagerBloc>()),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<ProcessingBloc>(
+              create: (_) => sl<ProcessingBloc>()
+                ..add(
+                  StartProcessingRequested(
+                    video: silentVideo,
+                    languageCode: 'en',
+                    density: CaptionDensity.shortFormReels,
+                    preset: CaptionPreset.activeWordHighlight,
+                    modelId: 'base-q5_0',
+                  ),
+                ),
+            ),
+          ],
+          child: const MaterialApp(home: ProcessingPage(chargedTokens: 5)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your 5 tokens were refunded automatically.'),
+        findsOneWidget,
+      );
+      expect(creditsBloc.state.credits, 10);
     },
   );
 

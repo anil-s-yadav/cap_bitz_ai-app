@@ -549,13 +549,15 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
     final tokenCost = TokenCostPolicy.tokensForDurationMs(video.durationMs);
     if (!creditsState.isProSubscribed) {
       if (creditsState.credits < tokenCost) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Need $tokenCost tokens for ${TokenCostPolicy.bucketLabelForDurationMs(video.durationMs)} (${creditsState.credits} left). Watch an ad (+5) or Buy Premium!',
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Need $tokenCost tokens for ${TokenCostPolicy.bucketLabelForDurationMs(video.durationMs)} (${creditsState.credits} left). Watch an ad (+5) or Buy Premium!',
+              ),
             ),
-          ),
-        );
+          );
         TokensUsageSheet.show(
           context,
           requiredTokens: tokenCost,
@@ -578,7 +580,9 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                 modelId: modelId,
               ),
             ),
-          child: const ProcessingPage(),
+          child: ProcessingPage(
+            chargedTokens: creditsState.isProSubscribed ? 0 : tokenCost,
+          ),
         ),
       ),
     );

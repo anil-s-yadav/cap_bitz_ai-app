@@ -297,7 +297,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                   title: 'Tokens & Usage Guide',
                                   subtitle: creditsState.isProSubscribed
                                       ? 'Unlimited renders & exports'
-                                      : '+${creditsState.dailyDepositAmount}/day default • 5 to 35 per video',
+                                      : ' Getting +${creditsState.dailyDepositAmount}/day for free',
                                   trailingText: creditsState.isProSubscribed
                                       ? 'Unlimited (Pro)'
                                       : '${creditsState.credits} left',
@@ -614,7 +614,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 Text(
                   creditsState.isProSubscribed
                       ? 'All studio AI models & 1080p HD exports unlocked'
-                      : 'Settings & Studio Preferences • App UI in English',
+                      : 'Settings & Studio Preferences.',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.caption,

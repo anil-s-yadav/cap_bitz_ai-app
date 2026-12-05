@@ -125,7 +125,9 @@ Future<void> configureDependencies({
       initialCacheMb: initialCacheMbOverride,
     ),
   );
-  sl.registerLazySingleton<CreditsBloc>(() => CreditsBloc());
+  sl.registerLazySingleton<CreditsBloc>(
+    () => CreditsBloc(preferences: sl<AppPreferences>()),
+  );
 
   sl.registerFactory<ImportConfigBloc>(() => ImportConfigBloc());
   sl.registerFactory<ProcessingBloc>(

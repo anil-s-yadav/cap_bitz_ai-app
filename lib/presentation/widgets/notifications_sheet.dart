@@ -93,7 +93,9 @@ class NotificationsSheet extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${state.credits} Tokens Available',
+                                  state.isProSubscribed
+                                      ? 'Unlimited Pro Tokens'
+                                      : '${state.credits} Tokens Available',
                                   style: AppTextStyles.sectionTitle.copyWith(
                                     color: AppColors.goldBright,
                                   ),

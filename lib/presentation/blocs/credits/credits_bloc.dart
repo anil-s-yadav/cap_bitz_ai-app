@@ -1,5 +1,11 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/token_cost_policy.dart';
+import '../../../data/datasources/app_preferences.dart';
 
 class AppNotificationItem extends Equatable {
   const AppNotificationItem({
@@ -45,6 +51,14 @@ final class SpendCreditsRequested extends CreditsEvent {
   List<Object?> get props => [amount];
 }
 
+final class RefundCreditsRequested extends CreditsEvent {
+  const RefundCreditsRequested(this.amount);
+  final int amount;
+
+  @override
+  List<Object?> get props => [amount];
+}
+
 final class ClaimDailyDepositRequested extends CreditsEvent {
   const ClaimDailyDepositRequested();
 }
@@ -67,17 +81,17 @@ final class MarkNotificationsReadRequested extends CreditsEvent {
 
 class CreditsState extends Equatable {
   const CreditsState({
-    this.credits = 25,
-    this.dailyDepositAmount = 10,
+    this.credits = AppConstants.starterFreeTokens,
+    this.dailyDepositAmount = AppConstants.dailyCreditDeposit,
     this.dailyDepositClaimedToday = true,
     this.trialDaysRemaining = 30,
     this.isProSubscribed = false,
     this.notifications = const [
       AppNotificationItem(
         id: 'n1',
-        title: '+10 Daily Credits Deposited',
+        title: '+20 Starter Free Tokens Added',
         subtitle:
-            'Your fixed daily credit reward has been added to your wallet.',
+            'Welcome! You also receive +10 daily free tokens automatically every new day.',
         timeLabel: 'Today',
       ),
       AppNotificationItem(
@@ -85,14 +99,14 @@ class CreditsState extends Equatable {
         title: '1-Month Free Pro Access Active',
         subtitle:
             'All paid AI speech models are unlocked free for your first 30 days.',
-        timeLabel: '2h ago',
+        timeLabel: 'Today',
       ),
       AppNotificationItem(
         id: 'n3',
         title: 'Pro Indic Models Ready',
         subtitle:
             'Try Small Q5 & Studio Medium Q5 for mixed Hindi & regional reels.',
-        timeLabel: '1d ago',
+        timeLabel: 'Info',
         isRead: true,
       ),
     ],
@@ -140,8 +154,12 @@ class CreditsState extends Equatable {
 }
 
 class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
-  CreditsBloc() : super(const CreditsState()) {
+  CreditsBloc({AppPreferences? preferences, DateTime Function()? clock})
+    : _preferences = preferences,
+      _clock = clock ?? DateTime.now,
+      super(_initialState(preferences, clock ?? DateTime.now)) {
     on<SpendCreditsRequested>(_onSpend);
+    on<RefundCreditsRequested>(_onRefund);
     on<ClaimDailyDepositRequested>(_onClaimDaily);
     on<ClaimBonusAdCreditsRequested>(_onClaimAdBonus);
     on<ToggleTrialSimulationRequested>(_onToggleTrial);
@@ -149,29 +167,122 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
     on<MarkNotificationsReadRequested>(_onMarkRead);
   }
 
+  final AppPreferences? _preferences;
+  final DateTime Function() _clock;
+
+  static String _dayKey(DateTime dt) {
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '${dt.year}-$m-$d';
+  }
+
+  static CreditsState _initialState(
+    AppPreferences? prefs,
+    DateTime Function() clock,
+  ) {
+    if (prefs == null) {
+      return const CreditsState();
+    }
+
+    final now = clock();
+    final todayKey = _dayKey(now);
+
+    var firstInstallMs = prefs.firstInstallMs;
+    if (firstInstallMs == null) {
+      firstInstallMs = now.millisecondsSinceEpoch;
+      unawaited(prefs.setFirstInstallMs(firstInstallMs));
+    }
+    final installDay = DateTime.fromMillisecondsSinceEpoch(firstInstallMs);
+    final elapsedDays = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(installDay.year, installDay.month, installDay.day))
+        .inDays;
+    final trialDaysRemaining = (30 - elapsedDays).clamp(0, 30);
+
+    final isPro = prefs.isProSubscribed;
+    final savedCredits = prefs.creditsBalance;
+    final lastDay = prefs.lastDailyDepositDate;
+    final baseNotifications = const CreditsState().notifications;
+
+    if (savedCredits == null) {
+      const starter = AppConstants.starterFreeTokens;
+      unawaited(prefs.setCreditsBalance(starter));
+      unawaited(prefs.setLastDailyDepositDate(todayKey));
+      return CreditsState(
+        credits: starter,
+        trialDaysRemaining: trialDaysRemaining,
+        isProSubscribed: isPro,
+        notifications: baseNotifications,
+      );
+    }
+
+    var currentCredits = savedCredits;
+    var notifications = baseNotifications;
+    if (lastDay != todayKey) {
+      currentCredits += AppConstants.dailyCreditDeposit;
+      unawaited(prefs.setCreditsBalance(currentCredits));
+      unawaited(prefs.setLastDailyDepositDate(todayKey));
+      notifications = [
+        AppNotificationItem(
+          id: 'daily_$todayKey',
+          title: '+${AppConstants.dailyCreditDeposit} Daily Tokens Deposited',
+          subtitle:
+              'Your daily free token refill has been added to your wallet.',
+          timeLabel: 'Today',
+        ),
+        ...baseNotifications,
+      ];
+    }
+
+    return CreditsState(
+      credits: currentCredits,
+      dailyDepositClaimedToday: true,
+      trialDaysRemaining: trialDaysRemaining,
+      isProSubscribed: isPro,
+      notifications: notifications,
+    );
+  }
+
   void _onSpend(SpendCreditsRequested event, Emitter<CreditsState> emit) {
-    if (state.isProSubscribed) return;
+    if (state.isProSubscribed || event.amount <= 0) return;
+    if (state.credits < event.amount) return;
     final remaining = (state.credits - event.amount).clamp(0, 99999);
+    final prefs = _preferences;
+    if (prefs != null) unawaited(prefs.setCreditsBalance(remaining));
     emit(state.copyWith(credits: remaining));
+  }
+
+  void _onRefund(RefundCreditsRequested event, Emitter<CreditsState> emit) {
+    if (state.isProSubscribed || event.amount <= 0) return;
+    final restored = (state.credits + event.amount).clamp(0, 99999);
+    final prefs = _preferences;
+    if (prefs != null) unawaited(prefs.setCreditsBalance(restored));
+    emit(state.copyWith(credits: restored));
   }
 
   void _onClaimDaily(
     ClaimDailyDepositRequested event,
     Emitter<CreditsState> emit,
   ) {
+    final todayKey = _dayKey(_clock());
     final added = state.dailyDepositAmount;
+    final updated = state.credits + added;
+    final prefs = _preferences;
+    if (prefs != null) {
+      unawaited(prefs.setCreditsBalance(updated));
+      unawaited(prefs.setLastDailyDepositDate(todayKey));
+    }
     final nextNotifications = [
       AppNotificationItem(
         id: 'n_${DateTime.now().millisecondsSinceEpoch}',
-        title: '+$added Daily Credits Deposited',
-        subtitle: 'Fixed daily credit deposit added to your balance.',
+        title: '+$added Daily Tokens Deposited',
+        subtitle: 'Daily free token deposit added to your balance.',
         timeLabel: 'Just now',
       ),
       ...state.notifications,
     ];
     emit(
       state.copyWith(
-        credits: state.credits + added,
+        credits: updated,
         dailyDepositClaimedToday: true,
         notifications: nextNotifications,
       ),
@@ -182,7 +293,11 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
     ClaimBonusAdCreditsRequested event,
     Emitter<CreditsState> emit,
   ) {
-    emit(state.copyWith(credits: state.credits + 5));
+    if (state.isProSubscribed) return;
+    final updated = state.credits + TokenCostPolicy.watchAdRewardTokens;
+    final prefs = _preferences;
+    if (prefs != null) unawaited(prefs.setCreditsBalance(updated));
+    emit(state.copyWith(credits: updated));
   }
 
   void _onToggleTrial(
@@ -197,7 +312,9 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
     ActivateProPlanRequested event,
     Emitter<CreditsState> emit,
   ) {
-    emit(state.copyWith(isProSubscribed: true, credits: state.credits + 100));
+    final prefs = _preferences;
+    if (prefs != null) unawaited(prefs.setProSubscribed(true));
+    emit(state.copyWith(isProSubscribed: true));
   }
 
   void _onMarkRead(

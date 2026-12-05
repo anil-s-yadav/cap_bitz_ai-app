@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:cap_bitz/data/datasources/app_preferences.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:cap_bitz/domain/entities/media_video_item.dart';
 import 'package:cap_bitz/presentation/blocs/caption_editor/caption_editor_bloc.dart';
@@ -6,6 +7,7 @@ import 'package:cap_bitz/presentation/blocs/credits/credits_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/model_manager/model_manager_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/processing/processing_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'mocks/mock_model_repository.dart';
 import 'mocks/mock_project_repository.dart';
@@ -92,19 +94,72 @@ void main() {
 
   group('CreditsBloc', () {
     blocTest<CreditsBloc, CreditsState>(
-      'spends tokens, claims daily deposit, and toggles 1-month trial state',
+      'starts with 20 tokens, spends, refunds, claims daily/ad, and toggles trial',
       build: () => CreditsBloc(),
       act: (bloc) => bloc
         ..add(const SpendCreditsRequested(5))
         ..add(const ClaimDailyDepositRequested())
+        ..add(const ClaimBonusAdCreditsRequested())
+        ..add(const RefundCreditsRequested(5))
         ..add(const ToggleTrialSimulationRequested()),
       expect: () => [
-        isA<CreditsState>().having((s) => s.credits, 'credits after spend', 20),
-        isA<CreditsState>().having((s) => s.credits, 'credits after daily', 30),
+        isA<CreditsState>().having((s) => s.credits, 'credits after spend', 15),
+        isA<CreditsState>().having((s) => s.credits, 'credits after daily', 25),
+        isA<CreditsState>().having((s) => s.credits, 'credits after ad', 30),
+        isA<CreditsState>().having(
+          (s) => s.credits,
+          'credits after refund',
+          35,
+        ),
         isA<CreditsState>()
             .having((s) => s.hasTrialAccess, 'trial ended', isFalse)
             .having((s) => s.hasPaidModelAccess, 'paid locked', isFalse),
       ],
+    );
+
+    test(
+      'persists balance across restarts and deposits +10 once per new day',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        var currentDay = DateTime(2026, 12, 5, 10, 0);
+        final prefs = await AppPreferences.create();
+
+        // Day 1: Fresh install starts with 20 free tokens.
+        final blocDay1 = CreditsBloc(
+          preferences: prefs,
+          clock: () => currentDay,
+        );
+        expect(blocDay1.state.credits, 20);
+        expect(blocDay1.state.trialDaysRemaining, 30);
+
+        blocDay1.add(const SpendCreditsRequested(5));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(blocDay1.state.credits, 15);
+        // Overspend attempt must be rejected rather than clamping to 0.
+        blocDay1.add(const SpendCreditsRequested(20));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(blocDay1.state.credits, 15);
+        await blocDay1.close();
+
+        // Same day reopen keeps exact remaining balance without extra +10.
+        final blocSameDay = CreditsBloc(
+          preferences: prefs,
+          clock: () => currentDay.add(const Duration(hours: 4)),
+        );
+        expect(blocSameDay.state.credits, 15);
+        await blocSameDay.close();
+
+        // Next calendar day auto-deposits +10 and updates trial countdown.
+        currentDay = DateTime(2026, 12, 6, 9, 0);
+        final blocDay2 = CreditsBloc(
+          preferences: prefs,
+          clock: () => currentDay,
+        );
+        expect(blocDay2.state.credits, 25);
+        expect(blocDay2.state.trialDaysRemaining, 29);
+        expect(blocDay2.state.unreadCount, greaterThan(0));
+        await blocDay2.close();
+      },
     );
   });
 

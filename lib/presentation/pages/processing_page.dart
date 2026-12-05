@@ -7,15 +7,39 @@ import '../../core/theme/app_text_styles.dart';
 import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/whisper_language.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
+import '../blocs/credits/credits_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
 import '../widgets/active_model_pill.dart';
 import '../widgets/mock_video_canvas.dart';
 import 'caption_editor_page.dart';
 
-/// Atmospheric dark gradient local-processing pipeline screen matching Screenshot 3.
-class ProcessingPage extends StatelessWidget {
-  const ProcessingPage({super.key});
+/// Atmospheric dark gradient AI-processing pipeline screen with automatic
+/// token refund protection if transcription is cancelled or stops on error.
+class ProcessingPage extends StatefulWidget {
+  const ProcessingPage({super.key, this.chargedTokens = 0});
+
+  final int chargedTokens;
+
+  @override
+  State<ProcessingPage> createState() => _ProcessingPageState();
+}
+
+class _ProcessingPageState extends State<ProcessingPage> {
+  bool _refundHandled = false;
+
+  void _refundIfNeeded(BuildContext context, {String? reasonMessage}) {
+    if (_refundHandled || widget.chargedTokens <= 0) return;
+    _refundHandled = true;
+    context.read<CreditsBloc>().add(
+      RefundCreditsRequested(widget.chargedTokens),
+    );
+    if (reasonMessage != null) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(reasonMessage)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,246 +59,265 @@ class ProcessingPage extends StatelessWidget {
             ),
           );
         } else if (state.status == ProcessingStatus.cancelled) {
+          _refundIfNeeded(
+            context,
+            reasonMessage:
+                'Cancelled — ${widget.chargedTokens} tokens refunded to your wallet.',
+          );
           Navigator.of(context).pop();
+        } else if (state.status == ProcessingStatus.failure) {
+          _refundIfNeeded(context);
         }
       },
       builder: (context, state) {
         final pct = (state.progress * 100).round();
 
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: AppColors.heroDarkBackdrop,
-            ),
-            child: SafeArea(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.close, color: Colors.white),
-                          onPressed: () => context.read<ProcessingBloc>().add(
-                            const CancelProcessingRequested(),
-                          ),
-                        ),
-                        Flexible(child: ActiveModelPill(onTap: () {})),
-                        const SizedBox(width: 6),
-                        const Expanded(
-                          child: Text(
-                            'AI Captions',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.screenTitle,
-                          ),
-                        ),
-                        const SizedBox(width: 24),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: AppColors.segmentedTrack,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
+        return PopScope(
+          canPop: state.status == ProcessingStatus.failure,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && state.status == ProcessingStatus.running) {
+              context.read<ProcessingBloc>().add(
+                const CancelProcessingRequested(),
+              );
+            }
+          },
+          child: Scaffold(
+            backgroundColor: AppColors.background,
+            body: Container(
+              decoration: const BoxDecoration(
+                gradient: AppColors.heroDarkBackdrop,
+              ),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
                       ),
                       child: Row(
                         children: [
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.segmentedActive,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.memory_rounded,
-                                    size: 16,
-                                    color: AppColors.emeraldBright,
-                                  ),
-                                  SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      'Smart AI Engine',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          IconButton(
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            onPressed: () => context.read<ProcessingBloc>().add(
+                              const CancelProcessingRequested(),
                             ),
                           ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 10,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(
-                                    Icons.hd_outlined,
-                                    size: 16,
-                                    color: AppColors.textMuted,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      'Studio Quality',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTextStyles.bodyMedium.copyWith(
-                                        color: AppColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          Flexible(child: ActiveModelPill(onTap: () {})),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'AI Captions',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.screenTitle,
                             ),
                           ),
+                          const SizedBox(width: 24),
                         ],
                       ),
                     ),
-                  ),
-                  const Spacer(),
-                  if (state.status == ProcessingStatus.failure)
-                    _buildErrorCard(context, state)
-                  else ...[
-                    _buildFannedShowcase(pct),
-                    const SizedBox(height: 22),
-                    Text(state.stage.title, style: AppTextStyles.heroTitle),
-                    const SizedBox(height: 6),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Text(
-                        state.statusLine.isNotEmpty
-                            ? state.statusLine
-                            : state.stage.detail,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.body,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Column(
-                        children: [
-                          _PipelineStepRow(
-                            stepNumber: 1,
-                            title: ProcessingStage.extractingAudio.title,
-                            subtitle: 'FFmpeg 16kHz mono PCM WAV',
-                            isDone:
-                                state.stage.index >
-                                ProcessingStage.extractingAudio.index,
-                            isActive:
-                                state.stage == ProcessingStage.extractingAudio,
-                          ),
-                          const SizedBox(height: 10),
-                          _PipelineStepRow(
-                            stepNumber: 2,
-                            title: ProcessingStage.transcribingLocally.title,
-                            subtitle: 'CapBitz AI Engine • Word Timestamps',
-                            isDone:
-                                state.stage.index >
-                                ProcessingStage.transcribingLocally.index,
-                            isActive:
-                                state.stage ==
-                                ProcessingStage.transcribingLocally,
-                          ),
-                          const SizedBox(height: 10),
-                          _PipelineStepRow(
-                            stepNumber: 3,
-                            title: ProcessingStage.preparingCaptions.title,
-                            subtitle: 'Cue segmentation & word timings',
-                            isDone: state.stage == ProcessingStage.completed,
-                            isActive:
-                                state.stage ==
-                                ProcessingStage.preparingCaptions,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  if (state.status != ProcessingStatus.failure)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-                      child: InkWell(
-                        onTap: () => context.read<ProcessingBloc>().add(
-                          const CancelProcessingRequested(),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: AppColors.segmentedTrack,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
                         ),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfacePill,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.red,
-                              width: 1.3,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(9),
+                                  color: AppColors.segmentedActive,
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Icon(
-                                  Icons.close_rounded,
-                                  color: Colors.white,
-                                  size: 18,
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.memory_rounded,
+                                      size: 16,
+                                      color: AppColors.emeraldBright,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'Smart AI Engine',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Cancel transcription ($pct%)',
-                                  style: AppTextStyles.rowTitle.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.hd_outlined,
+                                      size: 16,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'Studio Quality',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.bodyMedium
+                                            .copyWith(
+                                              color: AppColors.textMuted,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                'Stop',
-                                style: AppTextStyles.bodyMedium.copyWith(
-                                  color: AppColors.redBright,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
+                    const Spacer(),
+                    if (state.status == ProcessingStatus.failure)
+                      _buildErrorCard(context, state)
+                    else ...[
+                      _buildFannedShowcase(pct),
+                      const SizedBox(height: 22),
+                      Text(state.stage.title, style: AppTextStyles.heroTitle),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        child: Text(
+                          state.statusLine.isNotEmpty
+                              ? state.statusLine
+                              : state.stage.detail,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.body,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          children: [
+                            _PipelineStepRow(
+                              stepNumber: 1,
+                              title: ProcessingStage.extractingAudio.title,
+                              subtitle: 'FFmpeg 16kHz mono PCM WAV',
+                              isDone:
+                                  state.stage.index >
+                                  ProcessingStage.extractingAudio.index,
+                              isActive:
+                                  state.stage ==
+                                  ProcessingStage.extractingAudio,
+                            ),
+                            const SizedBox(height: 10),
+                            _PipelineStepRow(
+                              stepNumber: 2,
+                              title: ProcessingStage.transcribingLocally.title,
+                              subtitle: 'CapBitz AI Engine • Word Timestamps',
+                              isDone:
+                                  state.stage.index >
+                                  ProcessingStage.transcribingLocally.index,
+                              isActive:
+                                  state.stage ==
+                                  ProcessingStage.transcribingLocally,
+                            ),
+                            const SizedBox(height: 10),
+                            _PipelineStepRow(
+                              stepNumber: 3,
+                              title: ProcessingStage.preparingCaptions.title,
+                              subtitle: 'Cue segmentation & word timings',
+                              isDone: state.stage == ProcessingStage.completed,
+                              isActive:
+                                  state.stage ==
+                                  ProcessingStage.preparingCaptions,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    if (state.status != ProcessingStatus.failure)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                        child: InkWell(
+                          onTap: () => context.read<ProcessingBloc>().add(
+                            const CancelProcessingRequested(),
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfacePill,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: AppColors.red,
+                                width: 1.3,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: const Icon(
+                                    Icons.close_rounded,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Cancel transcription ($pct%)',
+                                    style: AppTextStyles.rowTitle.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'Stop',
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    color: AppColors.redBright,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -393,6 +436,17 @@ class ProcessingPage extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(msg, textAlign: TextAlign.center, style: AppTextStyles.body),
+            if (widget.chargedTokens > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Your ${widget.chargedTokens} tokens were refunded automatically.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.emeraldBright,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () => Navigator.of(context).pop(),

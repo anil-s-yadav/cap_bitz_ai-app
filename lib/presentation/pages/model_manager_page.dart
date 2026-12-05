@@ -183,14 +183,11 @@ class ModelManagerPage extends StatelessWidget {
           child: Row(
             children: [
               const Expanded(
-                child: Text(
-                  'Choose speed vs studio precision',
-                  style: AppTextStyles.body,
-                ),
+                child: Text('Select you AI Model', style: AppTextStyles.body),
               ),
               const SizedBox(width: 8),
               Text(
-                '${state.availableStorageGb.toStringAsFixed(1)} GB free',
+                'Device storage: ${state.availableStorageGb.toStringAsFixed(1)} GB free',
                 style: AppTextStyles.caption.copyWith(
                   color: AppColors.textSecondary,
                   fontWeight: FontWeight.w600,

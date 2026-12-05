@@ -1162,19 +1162,30 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
     String languageCode,
   ) async {
     final videoFile = File(project.videoPath);
-    if (!videoFile.existsSync()) return;
+    if (!videoFile.existsSync()) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Original video file could not be found on device.'),
+          ),
+        );
+      return;
+    }
 
     final creditsBloc = context.read<CreditsBloc>();
     final regenCost = TokenCostPolicy.tokensForDurationMs(project.durationMs);
     if (!creditsBloc.state.isProSubscribed) {
       if (creditsBloc.state.credits < regenCost) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Need $regenCost tokens to regenerate (${creditsBloc.state.credits} left). Watch an ad (+5) or Buy Premium!',
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Need $regenCost tokens to regenerate (${creditsBloc.state.credits} left). Watch an ad (+5) or Buy Premium!',
+              ),
             ),
-          ),
-        );
+          );
         TokensUsageSheet.show(
           context,
           requiredTokens: regenCost,
@@ -1214,7 +1225,9 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                 modelId: activeModelId,
               ),
             ),
-          child: const ProcessingPage(),
+          child: ProcessingPage(
+            chargedTokens: creditsBloc.state.isProSubscribed ? 0 : regenCost,
+          ),
         ),
       ),
     );

@@ -15,6 +15,11 @@ class AppPreferences {
   static const String _keyDensity = 'capbitz_default_density';
   static const String _keyResolution = 'capbitz_default_resolution';
   static const String _keyActiveModelId = 'capbitz_active_model_id';
+  static const String _keyCreditsBalance = 'capbitz_credits_balance';
+  static const String _keyLastDailyDepositDate =
+      'capbitz_last_daily_deposit_date';
+  static const String _keyFirstInstallMs = 'capbitz_first_install_ms';
+  static const String _keyIsProSubscribed = 'capbitz_is_pro_subscribed';
 
   static Future<AppPreferences> create() async {
     final prefs = await SharedPreferences.getInstance();
@@ -69,4 +74,25 @@ class AppPreferences {
       await _prefs.setString(_keyActiveModelId, modelId);
     }
   }
+
+  int? get creditsBalance => _prefs.getInt(_keyCreditsBalance);
+
+  Future<void> setCreditsBalance(int value) =>
+      _prefs.setInt(_keyCreditsBalance, value);
+
+  String? get lastDailyDepositDate =>
+      _prefs.getString(_keyLastDailyDepositDate);
+
+  Future<void> setLastDailyDepositDate(String dateKey) =>
+      _prefs.setString(_keyLastDailyDepositDate, dateKey);
+
+  int? get firstInstallMs => _prefs.getInt(_keyFirstInstallMs);
+
+  Future<void> setFirstInstallMs(int epochMs) =>
+      _prefs.setInt(_keyFirstInstallMs, epochMs);
+
+  bool get isProSubscribed => _prefs.getBool(_keyIsProSubscribed) ?? false;
+
+  Future<void> setProSubscribed(bool subscribed) =>
+      _prefs.setBool(_keyIsProSubscribed, subscribed);
 }
