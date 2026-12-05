@@ -3,8 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../data/datasources/app_preferences.dart';
 import '../../../data/datasources/device_storage_service.dart';
-import '../../../domain/entities/caption_style_config.dart';
-import '../../../domain/entities/whisper_language.dart';
 
 sealed class SettingsEvent extends Equatable {
   const SettingsEvent();
@@ -29,22 +27,6 @@ final class DefaultLanguageChanged extends SettingsEvent {
   List<Object?> get props => [languageCode];
 }
 
-final class DefaultDensityChanged extends SettingsEvent {
-  const DefaultDensityChanged(this.density);
-  final CaptionDensity density;
-
-  @override
-  List<Object?> get props => [density];
-}
-
-final class DefaultResolutionChanged extends SettingsEvent {
-  const DefaultResolutionChanged(this.resolution);
-  final ExportResolution resolution;
-
-  @override
-  List<Object?> get props => [resolution];
-}
-
 final class ClearCacheRequested extends SettingsEvent {
   const ClearCacheRequested();
 }
@@ -57,41 +39,27 @@ class SettingsState extends Equatable {
   const SettingsState({
     this.countryCode = 'IN',
     this.defaultLanguageCode = 'auto',
-    this.defaultDensity = CaptionDensity.shortFormReels,
-    this.defaultResolution = ExportResolution.p1080,
     this.cacheSizeMb = 0.0,
   });
 
   final String countryCode;
   final String defaultLanguageCode;
-  final CaptionDensity defaultDensity;
-  final ExportResolution defaultResolution;
   final double cacheSizeMb;
 
   SettingsState copyWith({
     String? countryCode,
     String? defaultLanguageCode,
-    CaptionDensity? defaultDensity,
-    ExportResolution? defaultResolution,
     double? cacheSizeMb,
   }) {
     return SettingsState(
       countryCode: countryCode ?? this.countryCode,
       defaultLanguageCode: defaultLanguageCode ?? this.defaultLanguageCode,
-      defaultDensity: defaultDensity ?? this.defaultDensity,
-      defaultResolution: defaultResolution ?? this.defaultResolution,
       cacheSizeMb: cacheSizeMb ?? this.cacheSizeMb,
     );
   }
 
   @override
-  List<Object?> get props => [
-    countryCode,
-    defaultLanguageCode,
-    defaultDensity,
-    defaultResolution,
-    cacheSizeMb,
-  ];
+  List<Object?> get props => [countryCode, defaultLanguageCode, cacheSizeMb];
 }
 
 class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
@@ -105,10 +73,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
          SettingsState(
            countryCode: preferences?.countryCode ?? 'IN',
            defaultLanguageCode: preferences?.defaultLanguageCode ?? 'auto',
-           defaultDensity:
-               preferences?.defaultDensity ?? CaptionDensity.shortFormReels,
-           defaultResolution:
-               preferences?.defaultResolution ?? ExportResolution.p1080,
            cacheSizeMb: storageService != null ? 0.0 : initialCacheMb,
          ),
        ) {
@@ -119,14 +83,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<DefaultLanguageChanged>((e, emit) async {
       await _preferences?.setDefaultLanguageCode(e.languageCode);
       emit(state.copyWith(defaultLanguageCode: e.languageCode));
-    });
-    on<DefaultDensityChanged>((e, emit) async {
-      await _preferences?.setDefaultDensity(e.density);
-      emit(state.copyWith(defaultDensity: e.density));
-    });
-    on<DefaultResolutionChanged>((e, emit) async {
-      await _preferences?.setDefaultResolution(e.resolution);
-      emit(state.copyWith(defaultResolution: e.resolution));
     });
     on<RefreshCacheSizeRequested>((e, emit) async {
       final storage = _storageService;

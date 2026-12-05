@@ -18,7 +18,6 @@ import '../blocs/credits/credits_bloc.dart';
 import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
-import '../blocs/settings/settings_bloc.dart';
 import '../widgets/active_model_pill.dart';
 import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/checkerboard_backdrop.dart';
@@ -252,15 +251,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
           ElevatedButton(
             onPressed: () {
               context.read<ProjectsBloc>().add(SaveProjectRequested(project));
-              final defaultRes = context
-                  .read<SettingsBloc>()
-                  .state
-                  .defaultResolution;
-              ExportBottomSheet.show(
-                context,
-                project: project,
-                defaultResolution: defaultRes,
-              );
+              ExportBottomSheet.show(context, project: project);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.emerald,
@@ -1112,7 +1103,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                       ),
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: Text(
-                        creditsState.isProSubscribed
+                        creditsState.isProActive
                             ? 'Re-transcribe Audio in ${lang.name} (Unlimited)'
                             : 'Re-transcribe Audio in ${lang.name} ($regenCost Tokens)',
                       ),
@@ -1125,7 +1116,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                         ),
                       ),
                     ),
-                    if (!creditsState.isProSubscribed) ...[
+                    if (!creditsState.isProActive) ...[
                       const SizedBox(height: 4),
                       Text(
                         'Regenerating uses $regenCost tokens (${TokenCostPolicy.bucketLabelForDurationMs(project.durationMs)}) • ${creditsState.credits} left',
@@ -1175,7 +1166,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
 
     final creditsBloc = context.read<CreditsBloc>();
     final regenCost = TokenCostPolicy.tokensForDurationMs(project.durationMs);
-    if (!creditsBloc.state.isProSubscribed) {
+    if (!creditsBloc.state.isProActive) {
       if (creditsBloc.state.credits < regenCost) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -1226,7 +1217,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
               ),
             ),
           child: ProcessingPage(
-            chargedTokens: creditsBloc.state.isProSubscribed ? 0 : regenCost,
+            chargedTokens: creditsBloc.state.isProActive ? 0 : regenCost,
           ),
         ),
       ),

@@ -81,7 +81,7 @@ class ActiveModelPill extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          creditsState.isProSubscribed
+                          creditsState.isProActive
                               ? 'PRO'
                               : '${creditsState.credits}',
                           style: AppTextStyles.tabularTimestamp.copyWith(

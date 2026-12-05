@@ -89,16 +89,16 @@ class CreditsState extends Equatable {
     this.notifications = const [
       AppNotificationItem(
         id: 'n1',
-        title: '+20 Starter Free Tokens Added',
+        title: '1-Month Free Pro Trial Active',
         subtitle:
-            'Welcome! You also receive +10 daily free tokens automatically every new day.',
+            'Enjoy unlimited AI captions & all Pro models free for your first 30 days.',
         timeLabel: 'Today',
       ),
       AppNotificationItem(
         id: 'n2',
-        title: '1-Month Free Pro Access Active',
+        title: '20 Free Tokens Ready After Trial',
         subtitle:
-            'All paid AI speech models are unlocked free for your first 30 days.',
+            'Once your 30-day Pro trial ends, you start with 20 free tokens plus +10 daily.',
         timeLabel: 'Today',
       ),
       AppNotificationItem(
@@ -120,7 +120,9 @@ class CreditsState extends Equatable {
   final List<AppNotificationItem> notifications;
 
   bool get hasTrialAccess => trialDaysRemaining > 0;
-  bool get hasPaidModelAccess => isProSubscribed || hasTrialAccess;
+  bool get isProTrialActive => !isProSubscribed && hasTrialAccess;
+  bool get isProActive => isProSubscribed || hasTrialAccess;
+  bool get hasPaidModelAccess => isProActive;
   int get unreadCount => notifications.where((n) => !n.isRead).length;
 
   CreditsState copyWith({
@@ -217,7 +219,13 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
 
     var currentCredits = savedCredits;
     var notifications = baseNotifications;
-    if (lastDay != todayKey) {
+    if (isPro || trialDaysRemaining > 0) {
+      // Keep daily date current during Pro/Trial so unused daily deposits do
+      // not stockpile before token billing begins after trial expiry.
+      if (lastDay != todayKey) {
+        unawaited(prefs.setLastDailyDepositDate(todayKey));
+      }
+    } else if (lastDay != todayKey) {
       currentCredits += AppConstants.dailyCreditDeposit;
       unawaited(prefs.setCreditsBalance(currentCredits));
       unawaited(prefs.setLastDailyDepositDate(todayKey));
@@ -243,7 +251,7 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
   }
 
   void _onSpend(SpendCreditsRequested event, Emitter<CreditsState> emit) {
-    if (state.isProSubscribed || event.amount <= 0) return;
+    if (state.isProActive || event.amount <= 0) return;
     if (state.credits < event.amount) return;
     final remaining = (state.credits - event.amount).clamp(0, 99999);
     final prefs = _preferences;
@@ -252,7 +260,7 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
   }
 
   void _onRefund(RefundCreditsRequested event, Emitter<CreditsState> emit) {
-    if (state.isProSubscribed || event.amount <= 0) return;
+    if (state.isProActive || event.amount <= 0) return;
     final restored = (state.credits + event.amount).clamp(0, 99999);
     final prefs = _preferences;
     if (prefs != null) unawaited(prefs.setCreditsBalance(restored));
@@ -293,7 +301,7 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
     ClaimBonusAdCreditsRequested event,
     Emitter<CreditsState> emit,
   ) {
-    if (state.isProSubscribed) return;
+    if (state.isProActive) return;
     final updated = state.credits + TokenCostPolicy.watchAdRewardTokens;
     final prefs = _preferences;
     if (prefs != null) unawaited(prefs.setCreditsBalance(updated));

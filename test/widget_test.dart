@@ -27,199 +27,189 @@ void main() {
     await configureTestDependencies();
   });
 
-  testWidgets(
-    'Shell tabs, top bar tokens, notifications, and Premium render cleanly',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  testWidgets('Shell tabs, top bar tokens, notifications, and Premium render cleanly', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(const CapBitzApp());
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(const CapBitzApp());
+    await tester.pumpAndSettle();
 
-      // First launch asks for Country & Language before entering the main flow
-      expect(find.text('1. Select Country'), findsOneWidget);
-      expect(find.text('2. Caption Language'), findsOneWidget);
-      expect(
-        find.textContaining('default video subtitle language'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Subtitles:'), findsOneWidget);
-      expect(find.text('Hinglish • Hindi + English'), findsOneWidget);
-      await tester.tap(find.text('United States'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
+    // First launch asks for Country & Language before entering the main flow
+    expect(find.text('1. Select Country'), findsOneWidget);
+    expect(find.text('2. Caption Language'), findsOneWidget);
+    expect(
+      find.textContaining('default video subtitle language'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Subtitles:'), findsOneWidget);
+    expect(find.text('Hinglish • Hindi + English'), findsOneWidget);
+    await tester.tap(find.text('United States'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
 
-      // Top app bar shows separated model pill, clear Tokens pill, notification bell, and Premium CTA
-      expect(find.text('Base Q5'), findsOneWidget);
-      expect(find.text('20'), findsOneWidget);
-      expect(find.text('Tokens'), findsOneWidget);
-      expect(find.text('Premium'), findsOneWidget);
-      expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
-      expect(tester.takeException(), isNull);
+    // Active 30-day Free Trial behaves as Pro: single PRO trial pill, Unlimited badge, no Upgrade/Premium/Tokens clutter
+    expect(find.text('Base Q5'), findsOneWidget);
+    expect(find.text('PRO • 30D'), findsOneWidget);
+    expect(find.text('Tokens'), findsNothing);
+    expect(find.text('Premium'), findsNothing);
+    expect(find.text('5 Tokens'), findsNothing);
+    expect(find.text('Unlimited'), findsWidgets);
+    expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-      // Tapping Tokens pill opens shared Tokens & Usage Guide sheet
-      await tester.tap(find.text('Tokens'));
-      await tester.pumpAndSettle();
-      expect(find.text('Tokens & Usage Guide'), findsOneWidget);
-      expect(find.text('20 Tokens Remaining'), findsOneWidget);
-      expect(
-        find.text('+10 tokens added daily by default to your wallet.'),
-        findsOneWidget,
-      );
-      expect(find.text('Under 10 mins'), findsOneWidget);
-      expect(find.text('10 – 30 mins'), findsOneWidget);
-      expect(find.text('30 mins – 1 hour'), findsOneWidget);
-      expect(find.text('Over 1 hour'), findsOneWidget);
-      expect(find.text('Watch Ad (+5)'), findsOneWidget);
-      expect(find.text('Buy Premium • Unlimited'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).first);
-      await tester.pumpAndSettle();
+    // Home screen renders 2 Pro-eligible hero slides (Green -> Red; no Go Premium slide)
+    expect(find.text('Import Video'), findsNWidgets(2));
+    expect(find.text('AI Models'), findsOneWidget);
+    expect(find.text('🔥 Recent Projects'), findsOneWidget);
 
-      // Home screen renders 3-slide borderless hero carousel (Green -> Red -> Gold)
-      expect(find.text('Import Video'), findsNWidgets(2));
-      expect(find.text('AI Models'), findsOneWidget);
-      expect(find.text('🔥 Recent Projects'), findsOneWidget);
+    // Slide 2 (Pro Trial / Red)
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Get it now'), findsOneWidget);
+    expect(find.text('Go Premium'), findsNothing);
 
-      // Slide 2 (1 Month Free / Red)
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-      expect(find.text('Get it now'), findsOneWidget);
+    // Loops cleanly back to Slide 1 (Green / Import Video)
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Import Video'), findsNWidgets(2));
 
-      // Slide 3 (Buy Premium / Gold)
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-      expect(find.text('Go Premium'), findsOneWidget);
+    // Open Notifications sheet during Pro Trial
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications & Daily Tokens'), findsOneWidget);
+    expect(find.text('Unlimited Pro Tokens'), findsOneWidget);
+    expect(
+      find.text('Pro trial active (30d left) • Unlimited generations'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
 
-      // Loops seamlessly forward back to Slide 1 (Green / Import Video)
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-      expect(find.text('Import Video'), findsNWidgets(2));
+    // Tapping PRO • 30D opens plan summary with no pricing/upgrade/ad buttons during active trial
+    await tester.tap(find.text('PRO • 30D'));
+    await tester.pumpAndSettle();
+    expect(find.text('CapBitz Pro & Paid Models'), findsOneWidget);
+    expect(find.text('Current Plan • Pro Trial (30d Left)'), findsOneWidget);
+    expect(find.text('₹49'), findsNothing);
+    expect(find.text('+5 Tokens'), findsNothing);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
 
-      // Open Notifications & Daily Tokens sheet
-      await tester.tap(find.byIcon(Icons.notifications_none_rounded));
-      await tester.pumpAndSettle();
-      expect(find.text('Notifications & Daily Tokens'), findsOneWidget);
-      expect(find.text('20 Tokens Available'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).first);
-      await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('🔥 Caption Template'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('🔥 Caption Template'), findsOneWidget);
 
-      // Open Premium & 1-Month Free Trial sheet
-      await tester.tap(find.text('Premium'));
-      await tester.pumpAndSettle();
-      expect(find.text('CapBitz Pro & Paid Models'), findsOneWidget);
-      expect(
-        find.text('First 1 Month Free — All Pro Models Included'),
-        findsOneWidget,
-      );
-      expect(find.text('₹49'), findsOneWidget);
-      expect(find.text('₹99'), findsOneWidget);
-      expect(find.text('₹399'), findsOneWidget);
-      expect(find.text('₹799'), findsOneWidget);
-      expect(find.text('50% OFF'), findsNWidgets(2));
-      expect(find.text('Premium • Everything in Free + Extra'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Current Plan • Free'),
-        150,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('Current Plan • Free'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Cancel anytime'),
-        150,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('Cancel anytime'), findsOneWidget);
-      expect(find.text('Safe & Secure'), findsOneWidget);
-      expect(find.text('Easy Refund'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.byIcon(Icons.close).first);
-      await tester.pumpAndSettle();
+    // Switch to Projects tab
+    await tester.tap(find.text('Projects'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent Projects'), findsOneWidget);
+    expect(find.text('11,000 Volts Safety Reel'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('🔥 Caption Template'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('🔥 Caption Template'), findsOneWidget);
+    // Switch to Settings tab during Pro Trial: shows PRO TRIAL • 30D LEFT & hides Upgrade banner
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('PRO TRIAL • 30D LEFT'), findsOneWidget);
+    expect(find.text('Upgrade'), findsNothing);
+    expect(find.text('Unlimited Tokens (Pro Trial)'), findsOneWidget);
+    await tester.tap(find.text('Unlimited Tokens (Pro Trial)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tokens & Usage Guide'), findsOneWidget);
+    expect(find.text('Unlimited Pro Tokens'), findsOneWidget);
+    expect(find.text('Watch Ad (+5)'), findsNothing);
+    expect(find.text('Buy Premium • Unlimited'), findsNothing);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
 
-      // Switch to Projects tab
-      await tester.tap(find.text('Projects'));
-      await tester.pumpAndSettle();
-      expect(find.text('Recent Projects'), findsOneWidget);
-      expect(find.text('11,000 Volts Safety Reel'), findsOneWidget);
+    final settingsScrollable = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .last;
+    await tester.drag(settingsScrollable, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Country & Region'));
+    await tester.pumpAndSettle();
+    expect(find.text('Country & Region'), findsOneWidget);
+    expect(find.text('🇺🇸 United States'), findsOneWidget);
 
-      // Switch to Settings tab
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
-      expect(find.text('PRO'), findsOneWidget);
-      expect(find.text('Upgrade'), findsOneWidget);
-      expect(find.text('20 Tokens Remaining'), findsOneWidget);
-      final settingsScrollable = find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .last;
-      await tester.drag(settingsScrollable, const Offset(0, -180));
-      await tester.pumpAndSettle();
-      expect(find.text('Tokens & Usage Guide'), findsOneWidget);
-      await tester.tap(find.text('Tokens & Usage Guide'));
-      await tester.pumpAndSettle();
-      expect(find.text('Watch Ad (+5)'), findsOneWidget);
-      expect(find.text('Buy Premium • Unlimited'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).first);
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Country & Region'),
-        200,
-        scrollable: settingsScrollable,
-      );
-      expect(find.text('Country & Region'), findsOneWidget);
-      expect(find.text('🇺🇸 United States'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Check for Updates'),
-        200,
-        scrollable: settingsScrollable,
-      );
-      expect(find.text('Check for Updates'), findsOneWidget);
-      expect(find.text('Rate Us'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Privacy Policy'),
-        200,
-        scrollable: settingsScrollable,
-      );
-      expect(find.text('Privacy Policy'), findsOneWidget);
-      expect(find.text('Terms & Conditions'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Clear Cache'),
-        200,
-        scrollable: settingsScrollable,
-      );
-      await tester.drag(settingsScrollable, const Offset(0, -140));
-      await tester.pumpAndSettle();
-      expect(find.text('Clear Cache'), findsOneWidget);
-      expect(find.text('11.30 MB'), findsOneWidget);
+    await tester.ensureVisible(find.text('Clear Cache'));
+    await tester.pumpAndSettle();
+    await tester.drag(settingsScrollable, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear Cache'), findsOneWidget);
+    expect(find.text('11.30 MB'), findsOneWidget);
+    await tester.tap(find.text('Clear Cache'));
+    await tester.pumpAndSettle();
+    expect(find.text('0.00 MB'), findsOneWidget);
 
-      await tester.tap(find.text('Clear Cache'));
-      await tester.pumpAndSettle();
-      expect(find.text('0.00 MB'), findsOneWidget);
+    await tester.ensureVisible(find.text('Check for Updates'));
+    await tester.pumpAndSettle();
+    await tester.drag(settingsScrollable, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(find.text('Check for Updates'), findsOneWidget);
+    expect(find.text('Rate Us'), findsOneWidget);
+    await tester.tap(find.text('Check for Updates'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('up to date'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Check for Updates'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Check for Updates'));
-      await tester.pump();
-      await tester.pumpAndSettle();
-      expect(find.textContaining('up to date'), findsOneWidget);
+    await tester.ensureVisible(find.text('Privacy Policy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.text('Terms & Conditions'), findsOneWidget);
 
-      // System back from Settings tab returns to Home tab instead of exiting app
-      final NavigatorState navigator = tester.state(find.byType(Navigator));
-      await navigator.maybePop();
-      await tester.pumpAndSettle();
-      expect(find.text('🔥 Recent Projects'), findsOneWidget);
-    },
-  );
+    // Simulate trial expiry -> Free plan enables tokens, Watch Ad (+5), and Upgrade prompts
+    sl<CreditsBloc>().add(const ToggleTrialSimulationRequested());
+    await tester.pumpAndSettle();
+    await tester.drag(settingsScrollable, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(find.text('FREE PLAN'), findsOneWidget);
+    expect(find.text('Upgrade'), findsOneWidget);
+    expect(find.text('20 Tokens Remaining'), findsOneWidget);
+
+    await tester.tap(find.text('20 Tokens Remaining'));
+    await tester.pumpAndSettle();
+    expect(find.text('Watch Ad (+5)'), findsOneWidget);
+    expect(find.text('Buy Premium • Unlimited'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Upgrade'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹49'), findsOneWidget);
+    expect(find.text('₹399'), findsOneWidget);
+    expect(find.text('50% OFF'), findsNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.text('Current Plan • Free'),
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Current Plan • Free'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Cancel anytime'),
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Cancel anytime'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+
+    // System back from Settings tab returns to Home tab instead of exiting app
+    final NavigatorState navigator = tester.state(find.byType(Navigator));
+    await navigator.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.text('🔥 Recent Projects'), findsOneWidget);
+    expect(find.text('Tokens'), findsOneWidget);
+    expect(find.text('Premium'), findsOneWidget);
+  });
 
   testWidgets('Picker, Config, Processing, Editor, and Export render cleanly', (
     WidgetTester tester,
@@ -262,8 +252,9 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(find.text('Export'), findsOneWidget);
-    // Credits spent from 20 -> 15 on top bar pill
-    expect(find.text('15'), findsOneWidget);
+    // Active 30-day Pro trial shows PRO and consumes 0 tokens
+    expect(find.text('PRO'), findsOneWidget);
+    expect(sl<CreditsBloc>().state.credits, 20);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Styles'));
@@ -465,8 +456,12 @@ void main() {
         sceneKind: MockSceneKind.techPodcast,
       );
 
-      final creditsBloc = sl<CreditsBloc>();
+      // End 30-day trial so Free-tier duration token billing is active.
+      final creditsBloc = sl<CreditsBloc>()
+        ..add(const ToggleTrialSimulationRequested());
+      await tester.pump();
       expect(creditsBloc.state.credits, 20);
+      expect(creditsBloc.state.isProActive, isFalse);
 
       await tester.pumpWidget(
         MultiBlocProvider(
@@ -543,6 +538,7 @@ void main() {
       );
 
       final creditsBloc = sl<CreditsBloc>()
+        ..add(const ToggleTrialSimulationRequested())
         ..add(const SpendCreditsRequested(15));
       await tester.pump();
       expect(creditsBloc.state.credits, 5);
@@ -681,6 +677,61 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('WATCH'), findsNothing);
       expect(find.text('KAREGA'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Pro trial and subscribed Pro users see no Upgrade CTA until trial expires',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      // Active 30-day Free Trial behaves as Pro (no Upgrade banner in Settings).
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('PRO TRIAL • 30D LEFT'), findsOneWidget);
+      expect(find.text('Upgrade'), findsNothing);
+      expect(find.text('Unlimited Tokens (Pro Trial)'), findsOneWidget);
+
+      // Once trial expires, Upgrade and token prompts appear cleanly.
+      sl<CreditsBloc>().add(const ToggleTrialSimulationRequested());
+      await tester.pumpAndSettle();
+      expect(find.text('FREE PLAN'), findsOneWidget);
+      expect(find.text('Upgrade'), findsOneWidget);
+
+      await tester.tap(find.text('Upgrade'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Get Pro'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PRO MEMBER'), findsOneWidget);
+      expect(find.text('Upgrade'), findsNothing);
+      expect(find.text('50% OFF Launch Offer'), findsNothing);
+      expect(find.text('Unlimited Tokens (Pro Active)'), findsOneWidget);
+
+      await tester.tap(find.text('Unlimited Tokens (Pro Active)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watch Ad (+5)'), findsNothing);
+      expect(find.text('Buy Premium • Unlimited'), findsNothing);
+      expect(find.text('Ad-Free Pro'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
+
+      // Home reflects Pro state: Unlimited badge, single PRO pill, no upgrade slide.
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlimited'), findsWidgets);
+      expect(find.text('5 Tokens'), findsNothing);
+      expect(find.text('Go Premium'), findsNothing);
+      expect(find.text('PRO'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

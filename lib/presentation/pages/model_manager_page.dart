@@ -151,11 +151,13 @@ class ModelManagerPage extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  gradient: AppColors.goldBadgeGradient,
+                  gradient: creditsState.isProActive
+                      ? AppColors.emeraldCtaGradient
+                      : AppColors.goldBadgeGradient,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Text(
-                  creditsState.isProSubscribed ? 'PRO' : 'Get Pro',
+                  creditsState.isProActive ? 'PRO' : 'Get Pro',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,

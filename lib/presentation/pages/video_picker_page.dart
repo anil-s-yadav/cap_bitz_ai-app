@@ -453,7 +453,7 @@ class _VideoPickerViewState extends State<_VideoPickerView> {
                             defaultSettings.defaultLanguageCode,
                         defaultDensity:
                             widget.initialDensity ??
-                            defaultSettings.defaultDensity,
+                            CaptionDensity.shortFormReels,
                         initialPreset: widget.initialPreset,
                       ),
                     );

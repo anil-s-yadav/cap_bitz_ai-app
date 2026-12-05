@@ -87,7 +87,7 @@ class ProjectsPage extends StatelessWidget {
                             icon: const Icon(Icons.add_rounded, size: 18),
                             label: const Text('New'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.emerald,
+                              backgroundColor: AppColors.red,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
@@ -137,7 +137,7 @@ class ProjectsPage extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
-                              color: AppColors.emerald,
+                              color: AppColors.redBright,
                             ),
                           ),
                         ),
@@ -173,7 +173,7 @@ class ProjectsPage extends StatelessWidget {
                       child: state.isLoading
                           ? const Center(
                               child: CircularProgressIndicator(
-                                color: AppColors.emeraldBright,
+                                color: AppColors.redBright,
                               ),
                             )
                           : projects.isEmpty
@@ -267,10 +267,12 @@ class _FilterChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? AppColors.segmentedActive : AppColors.surface,
+          color: selected
+              ? AppColors.red.withValues(alpha: 0.16)
+              : AppColors.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? AppColors.emerald : AppColors.border,
+            color: selected ? AppColors.redBright : AppColors.border,
           ),
         ),
         child: Text(
@@ -378,7 +380,7 @@ class _ProjectCard extends StatelessWidget {
                         ),
                         _MetaTag(
                           label: project.style.preset.displayName,
-                          color: AppColors.emeraldBright,
+                          color: AppColors.redBright,
                         ),
                         _MetaTag(
                           label: '${project.cues.length} cues',
@@ -469,13 +471,15 @@ class _EmptyProjectsState extends StatelessWidget {
               width: 66,
               height: 66,
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: AppColors.red.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(
+                  color: AppColors.red.withValues(alpha: 0.35),
+                ),
               ),
               child: const Icon(
                 Icons.video_library_outlined,
-                color: AppColors.goldBright,
+                color: AppColors.redBright,
                 size: 30,
               ),
             ),
@@ -491,7 +495,7 @@ class _EmptyProjectsState extends StatelessWidget {
             ElevatedButton(
               onPressed: onImport,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.emerald,
+                backgroundColor: AppColors.red,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,

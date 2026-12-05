@@ -12,6 +12,7 @@ import '../../core/utils/duration_formatter.dart';
 import '../../data/datasources/caption_templates_catalog.dart';
 import '../../domain/entities/caption_project.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
+import '../blocs/credits/credits_bloc.dart';
 import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import '../blocs/projects/projects_bloc.dart';
@@ -80,10 +81,10 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _jumpToSlide(int targetIndex) {
+  void _jumpToSlide(int targetIndex, int slideCount) {
     if (!_heroController.hasClients) return;
     final currentAbsolute = _heroController.page?.round() ?? _initialHeroPage;
-    final currentMod = currentAbsolute % _heroSlideCount;
+    final currentMod = currentAbsolute % slideCount;
     final delta = targetIndex - currentMod;
     _heroController.animateToPage(
       currentAbsolute + delta,
@@ -161,6 +162,9 @@ class _HomePageState extends State<HomePage> {
     final defaultLangCode = context.select(
       (SettingsBloc b) => b.state.defaultLanguageCode,
     );
+    final creditsState = context.watch<CreditsBloc>().state;
+    final isPro = creditsState.isProActive;
+    final isTrial = creditsState.isProTrialActive;
     final selectedLang = WhisperLanguages.byCode(defaultLangCode);
     final slides = [
       _HeroSlideData(
@@ -171,7 +175,7 @@ class _HomePageState extends State<HomePage> {
             ? 'Transcribe & style Reels in seconds'
             : 'Tailored for ${selectedLang.name} video subtitles',
         ctaLabel: 'Import Video',
-        badgeTag: '5 Tokens',
+        badgeTag: isPro ? 'Unlimited' : '5 Tokens',
         accentColor: AppColors.emeraldBright,
         headerGlowColor: AppColors.heroEmeraldTop,
         cardTintColor: AppColors.emerald.withValues(alpha: 0.16),
@@ -191,12 +195,32 @@ class _HomePageState extends State<HomePage> {
         onTap: _openVideoPicker,
       ),
       _HeroSlideData(
-        titlePrefix: '1 Month ',
-        titleAccent: 'Free',
+        titlePrefix: isTrial
+            ? 'Pro Trial '
+            : isPro
+            ? 'Studio '
+            : 'Unlock ',
+        titleAccent: isTrial
+            ? 'Free'
+            : isPro
+            ? 'Unlocked'
+            : 'Pro',
         titleSuffix: '\nPro AI Models',
-        subtitle: 'All Hindi & Indic models unlocked',
-        ctaLabel: 'Get it now',
-        badgeTag: '30d Free',
+        subtitle: isTrial
+            ? 'All Hindi & Indic models free (${creditsState.trialDaysRemaining}d left)'
+            : isPro
+            ? 'All Hindi & Indic models ready'
+            : 'Free trial ended • Upgrade for Studio AI',
+        ctaLabel: isTrial
+            ? 'Get it now'
+            : isPro
+            ? 'Choose Model'
+            : 'Upgrade',
+        badgeTag: isTrial
+            ? '${creditsState.trialDaysRemaining}d Free'
+            : isPro
+            ? 'PRO'
+            : 'Pro Only',
         accentColor: AppColors.redBright,
         headerGlowColor: AppColors.heroCrimsonTop,
         cardTintColor: AppColors.red.withValues(alpha: 0.16),
@@ -213,41 +237,43 @@ class _HomePageState extends State<HomePage> {
         badgeGradient: AppColors.crimsonBadgeGradient,
         badgeIconColor: Colors.white,
         icon: Icons.auto_awesome_rounded,
-        onTap: _openModelManager,
+        onTap: isPro ? _openModelManager : () => PremiumSheet.show(context),
       ),
-      _HeroSlideData(
-        titlePrefix: 'Buy ',
-        titleAccent: 'Premium',
-        titleSuffix: '\nUnlimited Pro',
-        subtitle: 'Ad-free HD exports & priority AI',
-        ctaLabel: 'Go Premium',
-        badgeTag: 'VIP Gold',
-        accentColor: AppColors.goldBright,
-        headerGlowColor: AppColors.heroGoldTop,
-        cardTintColor: AppColors.gold.withValues(alpha: 0.12),
-        cardShadows: [
-          BoxShadow(
-            color: AppColors.gold.withValues(alpha: 0.42),
-            blurRadius: 56,
-            spreadRadius: 8,
-          ),
-          BoxShadow(
-            color: const Color(0xFFFFE082).withValues(alpha: 0.18),
-            blurRadius: 28,
-            spreadRadius: 2,
-          ),
-        ],
-        ctaBackgroundColor: AppColors.gold.withValues(alpha: 0.20),
-        ctaBorderColor: AppColors.goldBright.withValues(alpha: 0.78),
-        ctaTextColor: const Color(0xFFFFE082),
-        badgeGradient: AppColors.goldBadgeGradient,
-        badgeIconColor: AppColors.onAccent,
-        icon: Icons.workspace_premium_rounded,
-        onTap: () => PremiumSheet.show(context),
-      ),
+      if (!isPro)
+        _HeroSlideData(
+          titlePrefix: 'Buy ',
+          titleAccent: 'Premium',
+          titleSuffix: '\nUnlimited Pro',
+          subtitle: 'Ad-free HD exports & priority AI',
+          ctaLabel: 'Go Premium',
+          badgeTag: 'VIP Gold',
+          accentColor: AppColors.goldBright,
+          headerGlowColor: AppColors.heroGoldTop,
+          cardTintColor: AppColors.gold.withValues(alpha: 0.12),
+          cardShadows: [
+            BoxShadow(
+              color: AppColors.gold.withValues(alpha: 0.42),
+              blurRadius: 56,
+              spreadRadius: 8,
+            ),
+            BoxShadow(
+              color: const Color(0xFFFFE082).withValues(alpha: 0.18),
+              blurRadius: 28,
+              spreadRadius: 2,
+            ),
+          ],
+          ctaBackgroundColor: AppColors.gold.withValues(alpha: 0.20),
+          ctaBorderColor: AppColors.goldBright.withValues(alpha: 0.78),
+          ctaTextColor: const Color(0xFFFFE082),
+          badgeGradient: AppColors.goldBadgeGradient,
+          badgeIconColor: AppColors.onAccent,
+          icon: Icons.workspace_premium_rounded,
+          onTap: () => PremiumSheet.show(context),
+        ),
     ];
 
-    final activeSlide = slides[_heroPage];
+    final activeHeroIndex = _heroPage.clamp(0, slides.length - 1);
+    final activeSlide = slides[activeHeroIndex];
 
     return Stack(
       clipBehavior: Clip.none,
@@ -423,14 +449,14 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       for (var i = 0; i < slides.length; i++)
                         GestureDetector(
-                          onTap: () => _jumpToSlide(i),
+                          onTap: () => _jumpToSlide(i, slides.length),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 220),
                             margin: const EdgeInsets.only(left: 5),
-                            width: _heroPage == i ? 24 : 10,
+                            width: activeHeroIndex == i ? 24 : 10,
                             height: 3.5,
                             decoration: BoxDecoration(
-                              color: _heroPage == i
+                              color: activeHeroIndex == i
                                   ? slides[i].accentColor
                                   : AppColors.border,
                               borderRadius: BorderRadius.circular(2),
@@ -443,7 +469,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _buildFeatureCardsRow(),
+                  child: _buildFeatureCardsRow(isPro),
                 ),
               ],
             ),
@@ -453,7 +479,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildFeatureCardsRow() {
+  Widget _buildFeatureCardsRow(bool isPro) {
     return BlocBuilder<ModelManagerBloc, ModelManagerState>(
       builder: (context, modelState) {
         final activeModelName = modelState.activeModel?.title ?? 'Setup Model';
@@ -465,7 +491,7 @@ class _HomePageState extends State<HomePage> {
                 title: 'Import Video',
                 subtitle: 'Auto Captions',
                 icon: Icons.closed_caption_rounded,
-                badge: '5 Tokens',
+                badge: isPro ? 'Unlimited' : '5 Tokens',
                 gradientColors: [
                   Colors.white.withValues(alpha: 0.18),
                   AppColors.heroCardPrimaryStart.withValues(alpha: 0.36),

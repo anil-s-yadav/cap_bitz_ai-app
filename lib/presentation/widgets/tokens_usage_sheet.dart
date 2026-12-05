@@ -52,7 +52,7 @@ class TokensUsageSheet extends StatelessWidget {
           return BlocBuilder<CreditsBloc, CreditsState>(
             builder: (context, state) {
               final needed = requiredTokens;
-              final shortBy = needed != null && !state.isProSubscribed
+              final shortBy = needed != null && !state.isProActive
                   ? (needed - state.credits).clamp(0, 99999)
                   : 0;
               return Padding(
@@ -159,7 +159,7 @@ class TokensUsageSheet extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  state.isProSubscribed
+                                  state.isProActive
                                       ? 'Unlimited Pro Tokens'
                                       : '${state.credits} Tokens Remaining',
                                   style: AppTextStyles.heroTitle.copyWith(
@@ -171,6 +171,8 @@ class TokensUsageSheet extends StatelessWidget {
                                 Text(
                                   state.isProSubscribed
                                       ? 'Generate and regenerate captions on videos of any length without limits.'
+                                      : state.hasTrialAccess
+                                      ? 'Free Pro trial active (${state.trialDaysRemaining} days left) — generate captions without token limits.'
                                       : '+${state.dailyDepositAmount} tokens added daily by default to your wallet.',
                                   style: AppTextStyles.bodyMedium.copyWith(
                                     color: AppColors.textPrimary,
@@ -180,18 +182,32 @@ class TokensUsageSheet extends StatelessWidget {
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 6,
-                                  children: [
-                                    _InfoChip(
-                                      icon: Icons.autorenew_rounded,
-                                      label:
-                                          '+${state.dailyDepositAmount} Daily Free',
-                                    ),
-                                    const _InfoChip(
-                                      icon: Icons.play_circle_outline_rounded,
-                                      label:
-                                          '+${TokenCostPolicy.watchAdRewardTokens} Per Ad',
-                                    ),
-                                  ],
+                                  children: state.isProActive
+                                      ? [
+                                          const _InfoChip(
+                                            icon: Icons.all_inclusive_rounded,
+                                            label: 'Unlimited Generations',
+                                          ),
+                                          _InfoChip(
+                                            icon: Icons.verified_rounded,
+                                            label: state.isProTrialActive
+                                                ? '${state.trialDaysRemaining}d Trial Left'
+                                                : 'Ad-Free Pro',
+                                          ),
+                                        ]
+                                      : [
+                                          _InfoChip(
+                                            icon: Icons.autorenew_rounded,
+                                            label:
+                                                '+${state.dailyDepositAmount} Daily Free',
+                                          ),
+                                          const _InfoChip(
+                                            icon: Icons
+                                                .play_circle_outline_rounded,
+                                            label:
+                                                '+${TokenCostPolicy.watchAdRewardTokens} Per Ad',
+                                          ),
+                                        ],
                                 ),
                               ],
                             ),
@@ -234,101 +250,97 @@ class TokensUsageSheet extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 4,
-                          child: OutlinedButton.icon(
-                            onPressed: state.isProSubscribed
-                                ? null
-                                : () {
-                                    context.read<CreditsBloc>().add(
-                                      const ClaimBonusAdCreditsRequested(),
-                                    );
-                                    ScaffoldMessenger.maybeOf(context)
-                                      ?..hideCurrentSnackBar()
-                                      ..showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            '+${TokenCostPolicy.watchAdRewardTokens} tokens added! (${state.credits + TokenCostPolicy.watchAdRewardTokens} remaining)',
-                                          ),
-                                        ),
-                                      );
-                                  },
-                            icon: const Icon(
-                              Icons.ondemand_video_rounded,
-                              size: 16,
-                              color: AppColors.goldBright,
-                            ),
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                state.isProSubscribed
-                                    ? 'Ad-Free Pro'
-                                    : 'Watch Ad (+5)',
-                                maxLines: 1,
-                                softWrap: false,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12.5,
+                    if (!state.isProActive) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 4,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                context.read<CreditsBloc>().add(
+                                  const ClaimBonusAdCreditsRequested(),
+                                );
+                                ScaffoldMessenger.maybeOf(context)
+                                  ?..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '+${TokenCostPolicy.watchAdRewardTokens} tokens added! (${state.credits + TokenCostPolicy.watchAdRewardTokens} remaining)',
+                                      ),
+                                    ),
+                                  );
+                              },
+                              icon: const Icon(
+                                Icons.play_circle_outline_rounded,
+                                size: 16,
+                                color: AppColors.goldBright,
+                              ),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Watch Ad (+5)',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.goldBright,
+                                side: const BorderSide(color: AppColors.gold),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
                             ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.goldBright,
-                              side: const BorderSide(color: AppColors.gold),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 5,
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              PremiumSheet.show(context);
-                            },
-                            icon: const Icon(
-                              Icons.workspace_premium_rounded,
-                              size: 17,
-                            ),
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                state.isProSubscribed
-                                    ? 'Pro Unlimited Active'
-                                    : 'Buy Premium • Unlimited',
-                                maxLines: 1,
-                                softWrap: false,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 5,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                                PremiumSheet.show(context);
+                              },
+                              icon: const Icon(
+                                Icons.workspace_premium_rounded,
+                                size: 17,
+                              ),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Buy Premium • Unlimited',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.gold,
+                                foregroundColor: AppColors.onAccent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
                             ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.gold,
-                              foregroundColor: AppColors.onAccent,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               );

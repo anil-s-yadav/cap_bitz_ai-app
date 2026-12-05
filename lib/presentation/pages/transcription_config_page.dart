@@ -435,8 +435,7 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                                                         ),
                                                       ),
                                                       Text(
-                                                        creditsState
-                                                                .isProSubscribed
+                                                        creditsState.isProActive
                                                             ? 'Pro Unlimited'
                                                             : '${TokenCostPolicy.tokensForDurationMs(video.durationMs)} Tokens • ${creditsState.credits} left',
                                                         maxLines: 1,
@@ -547,7 +546,7 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
     }
     final video = configState.selectedVideo!;
     final tokenCost = TokenCostPolicy.tokensForDurationMs(video.durationMs);
-    if (!creditsState.isProSubscribed) {
+    if (!creditsState.isProActive) {
       if (creditsState.credits < tokenCost) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -581,7 +580,7 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
               ),
             ),
           child: ProcessingPage(
-            chargedTokens: creditsState.isProSubscribed ? 0 : tokenCost,
+            chargedTokens: creditsState.isProActive ? 0 : tokenCost,
           ),
         ),
       ),

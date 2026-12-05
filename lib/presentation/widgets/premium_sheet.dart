@@ -119,7 +119,7 @@ class _PremiumSheetState extends State<PremiumSheet> {
                             state.isProSubscribed
                                 ? 'Pro Subscription Active'
                                 : state.hasTrialAccess
-                                ? '1-Month Free Trial • ${state.trialDaysRemaining} days left'
+                                ? 'Pro Trial Active • ${state.trialDaysRemaining} days left'
                                 : 'Upgrade to unlock studio-grade AI production',
                             style: AppTextStyles.bodyMedium.copyWith(
                               color: state.hasPaidModelAccess
@@ -128,36 +128,6 @@ class _PremiumSheetState extends State<PremiumSheet> {
                             ),
                           ),
                           const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.gold.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.gold.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 16,
-                                  color: AppColors.goldBright,
-                                ),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'First 1 Month Free — All Pro Models Included',
-                                    style: AppTextStyles.bodyMedium,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
@@ -191,7 +161,7 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        state.isProSubscribed
+                                        state.isProActive
                                             ? 'Unlimited Pro Tokens'
                                             : '${state.credits} Tokens Available',
                                         style: AppTextStyles.rowTitle.copyWith(
@@ -201,7 +171,9 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '+${state.dailyDepositAmount} free credits per day • Watch ads to earn bonus credits',
+                                        state.isProActive
+                                            ? 'Ad-free HD exports & all Pro AI models unlocked'
+                                            : '+${state.dailyDepositAmount} free credits per day • Watch ads to earn bonus credits',
                                         style: AppTextStyles.caption,
                                       ),
                                     ],
@@ -211,43 +183,49 @@ class _PremiumSheetState extends State<PremiumSheet> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: _PlanTile(
-                                  title: 'Monthly',
-                                  price: '₹49',
-                                  originalPrice: '₹99',
-                                  discountBadge: '50% OFF',
-                                  period: 'per month',
-                                  selected: !_yearlySelected,
-                                  onTap: () =>
-                                      setState(() => _yearlySelected = false),
+                          if (!state.isProActive) ...[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _PlanTile(
+                                    title: 'Monthly',
+                                    price: '₹49',
+                                    originalPrice: '₹99',
+                                    discountBadge: '50% OFF',
+                                    period: 'per month',
+                                    selected: !_yearlySelected,
+                                    onTap: () =>
+                                        setState(() => _yearlySelected = false),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _PlanTile(
-                                  title: 'Yearly',
-                                  price: '₹399',
-                                  originalPrice: '₹799',
-                                  discountBadge: '50% OFF',
-                                  period: 'per year • ₹33/mo',
-                                  secondaryBadge: 'BEST VALUE',
-                                  selected: _yearlySelected,
-                                  onTap: () =>
-                                      setState(() => _yearlySelected = true),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _PlanTile(
+                                    title: 'Yearly',
+                                    price: '₹399',
+                                    originalPrice: '₹799',
+                                    discountBadge: '50% OFF',
+                                    period: 'per year • ₹33/mo',
+                                    secondaryBadge: 'BEST VALUE',
+                                    selected: _yearlySelected,
+                                    onTap: () =>
+                                        setState(() => _yearlySelected = true),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-                          const _PlanComparisonCard(
-                            title: 'Premium • Everything in Free + Extra',
-                            badge: 'PRO',
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                          ],
+                          _PlanComparisonCard(
+                            title: state.isProSubscribed
+                                ? 'Current Plan • CapBitz Pro'
+                                : state.hasTrialAccess
+                                ? 'Current Plan • Pro Trial (${state.trialDaysRemaining}d Left)'
+                                : 'Premium • Everything in Free + Extra',
+                            badge: state.isProActive ? 'ACTIVE' : 'PRO',
                             isPro: true,
-                            items: [
+                            items: const [
                               _PlanFeatureItem(
                                 icon: Icons.hd_rounded,
                                 text: 'Ad-free & 1080p HD Studio-Level export',
@@ -271,167 +249,169 @@ class _PremiumSheetState extends State<PremiumSheet> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
-                          const _PlanComparisonCard(
-                            title: 'Current Plan • Free',
-                            badge: 'ACTIVE',
-                            isPro: false,
-                            items: [
-                              _PlanFeatureItem(
-                                icon: Icons.translate_rounded,
-                                text: 'Multi-language support',
-                              ),
-                              _PlanFeatureItem(
-                                icon: Icons.campaign_outlined,
-                                text: 'Includes ads',
-                              ),
-                              _PlanFeatureItem(
-                                icon: Icons.toll_rounded,
-                                text: '10 credits per day',
-                              ),
-                              _PlanFeatureItem(
-                                icon: Icons.play_circle_outline_rounded,
-                                text: 'Earn credits by watching ads',
-                              ),
-                              _PlanFeatureItem(
-                                icon: Icons.memory_rounded,
-                                text: '2 standard AI models',
-                              ),
-                              _PlanFeatureItem(
-                                icon: Icons.movie_creation_outlined,
-                                text: 'Maximum 10 exports per day',
-                              ),
-                              _PlanFeatureItem(
-                                icon: Icons.subtitles_outlined,
-                                text: 'Selected templates',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.borderSubtle),
-                            ),
-                            child: const Wrap(
-                              alignment: WrapAlignment.spaceEvenly,
-                              spacing: 14,
-                              runSpacing: 8,
-                              children: [
-                                _TrustBadge(
-                                  icon: Icons.event_available_rounded,
-                                  label: 'Cancel anytime',
+                          if (!state.isProActive) ...[
+                            const SizedBox(height: 14),
+                            const _PlanComparisonCard(
+                              title: 'Current Plan • Free',
+                              badge: 'ACTIVE',
+                              isPro: false,
+                              items: [
+                                _PlanFeatureItem(
+                                  icon: Icons.translate_rounded,
+                                  text: 'Multi-language support',
                                 ),
-                                _TrustBadge(
-                                  icon: Icons.verified_user_rounded,
-                                  label: 'Safe & Secure',
+                                _PlanFeatureItem(
+                                  icon: Icons.campaign_outlined,
+                                  text: 'Includes ads',
                                 ),
-                                _TrustBadge(
-                                  icon: Icons.currency_rupee_rounded,
-                                  label: 'Easy Refund',
+                                _PlanFeatureItem(
+                                  icon: Icons.toll_rounded,
+                                  text: '10 credits per day',
+                                ),
+                                _PlanFeatureItem(
+                                  icon: Icons.play_circle_outline_rounded,
+                                  text: 'Earn credits by watching ads',
+                                ),
+                                _PlanFeatureItem(
+                                  icon: Icons.memory_rounded,
+                                  text: '2 standard AI models',
+                                ),
+                                _PlanFeatureItem(
+                                  icon: Icons.movie_creation_outlined,
+                                  text: 'Maximum 10 exports per day',
+                                ),
+                                _PlanFeatureItem(
+                                  icon: Icons.subtitles_outlined,
+                                  text: 'Selected templates',
                                 ),
                               ],
                             ),
-                          ),
+                            const SizedBox(height: 16),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppColors.borderSubtle,
+                                ),
+                              ),
+                              child: const Wrap(
+                                alignment: WrapAlignment.spaceEvenly,
+                                spacing: 14,
+                                runSpacing: 8,
+                                children: [
+                                  _TrustBadge(
+                                    icon: Icons.event_available_rounded,
+                                    label: 'Cancel anytime',
+                                  ),
+                                  _TrustBadge(
+                                    icon: Icons.verified_user_rounded,
+                                    label: 'Safe & Secure',
+                                  ),
+                                  _TrustBadge(
+                                    icon: Icons.currency_rupee_rounded,
+                                    label: 'Easy Refund',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-                      decoration: const BoxDecoration(
-                        color: AppColors.bottomNav,
-                        border: Border(
-                          top: BorderSide(color: AppColors.borderSubtle),
+                    if (!state.isProActive)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                        decoration: const BoxDecoration(
+                          color: AppColors.bottomNav,
+                          border: Border(
+                            top: BorderSide(color: AppColors.borderSubtle),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () {
+                                      context.read<CreditsBloc>().add(
+                                        const ClaimBonusAdCreditsRequested(),
+                                      );
+                                      ScaffoldMessenger.maybeOf(
+                                        context,
+                                      )?.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            '+5 bonus tokens added to your balance',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.play_circle_outline_rounded,
+                                      size: 18,
+                                      color: AppColors.goldBright,
+                                    ),
+                                    label: const Text('+5 Tokens'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.goldBright,
+                                      side: const BorderSide(
+                                        color: AppColors.gold,
+                                      ),
+                                      minimumSize: const Size.fromHeight(48),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 2,
+                                  child: ElevatedButton(
+                                    onPressed: () {
+                                      final messenger =
+                                          ScaffoldMessenger.maybeOf(context);
+                                      context.read<CreditsBloc>().add(
+                                        const ActivateProPlanRequested(),
+                                      );
+                                      Navigator.of(context).pop();
+                                      messenger?.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Google Play Billing will connect here soon — all features are unlocked for now!',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.gold,
+                                      foregroundColor: AppColors.onAccent,
+                                      minimumSize: const Size.fromHeight(48),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Get Pro • $planPriceLabel',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () {
-                                    context.read<CreditsBloc>().add(
-                                      const ClaimBonusAdCreditsRequested(),
-                                    );
-                                    ScaffoldMessenger.maybeOf(
-                                      context,
-                                    )?.showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          '+5 bonus tokens added to your balance',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.play_circle_outline_rounded,
-                                    size: 18,
-                                    color: AppColors.goldBright,
-                                  ),
-                                  label: const Text('+5 Tokens'),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.goldBright,
-                                    side: const BorderSide(
-                                      color: AppColors.gold,
-                                    ),
-                                    minimumSize: const Size.fromHeight(48),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 2,
-                                child: ElevatedButton(
-                                  onPressed: () {
-                                    final messenger = ScaffoldMessenger.maybeOf(
-                                      context,
-                                    );
-                                    context.read<CreditsBloc>().add(
-                                      const ActivateProPlanRequested(),
-                                    );
-                                    Navigator.of(context).pop();
-                                    messenger?.showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Google Play Billing will connect here soon — all features are unlocked for now!',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.gold,
-                                    foregroundColor: AppColors.onAccent,
-                                    minimumSize: const Size.fromHeight(48),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    state.isProSubscribed
-                                        ? 'Pro Plan Active'
-                                        : 'Get Pro • $planPriceLabel',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 );
               },

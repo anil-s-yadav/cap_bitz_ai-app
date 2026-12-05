@@ -15,6 +15,9 @@ class TokensPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<CreditsBloc, CreditsState>(
       builder: (context, state) {
+        if (state.isProActive) {
+          return const SizedBox.shrink();
+        }
         return Material(
           color: Colors.transparent,
           child: InkWell(
@@ -132,7 +135,7 @@ class TopBarRightActions extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  gradient: state.isProSubscribed
+                  gradient: state.isProActive
                       ? AppColors.emeraldCtaGradient
                       : AppColors.goldBadgeGradient,
                   borderRadius: BorderRadius.circular(20),
@@ -147,7 +150,11 @@ class TopBarRightActions extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      state.isProSubscribed ? 'PRO' : 'Premium',
+                      state.isProSubscribed
+                          ? 'PRO'
+                          : state.hasTrialAccess
+                          ? 'PRO • ${state.trialDaysRemaining}D'
+                          : 'Premium',
                       style: AppTextStyles.caption.copyWith(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,

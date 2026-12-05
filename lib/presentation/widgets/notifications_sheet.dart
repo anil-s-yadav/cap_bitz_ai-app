@@ -93,7 +93,7 @@ class NotificationsSheet extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  state.isProSubscribed
+                                  state.isProActive
                                       ? 'Unlimited Pro Tokens'
                                       : '${state.credits} Tokens Available',
                                   style: AppTextStyles.sectionTitle.copyWith(
@@ -101,7 +101,11 @@ class NotificationsSheet extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '+${state.dailyDepositAmount} tokens deposited automatically every day',
+                                  state.isProSubscribed
+                                      ? 'Ad-free HD exports & unlimited captioning active'
+                                      : state.hasTrialAccess
+                                      ? 'Pro trial active (${state.trialDaysRemaining}d left) • Unlimited generations'
+                                      : '+${state.dailyDepositAmount} tokens deposited automatically every day',
                                   style: AppTextStyles.caption,
                                 ),
                               ],
