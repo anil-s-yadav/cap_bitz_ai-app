@@ -15,6 +15,7 @@ import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import '../blocs/projects/projects_bloc.dart';
+import '../blocs/settings/settings_bloc.dart';
 import '../widgets/active_model_pill.dart';
 import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/mock_video_canvas.dart';
@@ -157,12 +158,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildTopHeroSection() {
+    final defaultLangCode = context.select(
+      (SettingsBloc b) => b.state.defaultLanguageCode,
+    );
+    final selectedLang = WhisperLanguages.byCode(defaultLangCode);
     final slides = [
       _HeroSlideData(
         titlePrefix: 'Auto ',
         titleAccent: 'AI Captions',
         titleSuffix: '\nfor Any Video',
-        subtitle: 'Transcribe & style Reels in seconds',
+        subtitle: selectedLang.code == 'auto'
+            ? 'Transcribe & style Reels in seconds'
+            : 'Tailored for ${selectedLang.name} video subtitles',
         ctaLabel: 'Import Video',
         badgeTag: '5 Tokens',
         accentColor: AppColors.emeraldBright,
@@ -675,130 +682,185 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildCaptionTemplatesSection() {
-    final templates = CaptionTemplatesCatalog.all;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    return BlocBuilder<SettingsBloc, SettingsState>(
+      builder: (context, settingsState) {
+        final langCode = settingsState.defaultLanguageCode;
+        final templates = CaptionTemplatesCatalog.forLanguage(langCode);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Expanded(
-              child: Text(
-                '🔥 Caption Template',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.sectionTitle,
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: _openCaptionTemplates,
-              child: Row(
-                children: [
-                  Text(
-                    'View more',
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '🔥 Caption Template',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.sectionTitle,
                   ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: AppColors.textSecondary,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 164,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: templates.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final template = templates[index];
-              final cue = template.sampleCues.firstOrNull;
-              return GestureDetector(
-                onTap: () => _openCaptionTemplates(template.id),
-                child: Container(
-                  width: 108,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      width: 1.1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.26),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _openCaptionTemplates,
+                  child: Row(
+                    children: [
+                      Text(
+                        'View more',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary,
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(11),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        MockVideoCanvas(
-                          sceneKind: template.sceneKind,
-                          compact: true,
+                ),
+              ],
+            ),
+            // const SizedBox(height: 6),
+            // InkWell(
+            //   onTap: () async {
+            //     final picked = await LanguagePickerSheet.show(
+            //       context,
+            //       selectedCode: langCode,
+            //     );
+            //     if (picked != null && context.mounted) {
+            //       context.read<SettingsBloc>().add(
+            //         DefaultLanguageChanged(picked),
+            //       );
+            //     }
+            //   },
+            //   borderRadius: BorderRadius.circular(12),
+            //   child: Container(
+            //     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            //     decoration: BoxDecoration(
+            //       color: AppColors.emerald.withValues(alpha: 0.14),
+            //       borderRadius: BorderRadius.circular(12),
+            //       border: Border.all(
+            //         color: AppColors.emeraldBright.withValues(alpha: 0.36),
+            //       ),
+            //     ),
+            //     child: Row(
+            //       mainAxisSize: MainAxisSize.min,
+            //       children: [
+            //         const Icon(
+            //           Icons.subtitles_outlined,
+            //           size: 13,
+            //           color: AppColors.emeraldBright,
+            //         ),
+            //         const SizedBox(width: 5),
+            //         Flexible(
+            //           child: Text(
+            //             '${lang.name} Subtitles • App stays English',
+            //             maxLines: 1,
+            //             overflow: TextOverflow.ellipsis,
+            //             style: const TextStyle(
+            //               fontSize: 10.5,
+            //               fontWeight: FontWeight.w700,
+            //               color: AppColors.emeraldBright,
+            //             ),
+            //           ),
+            //         ),
+            //       ],
+            //     ),
+            //   ),
+            // ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 164,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: templates.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final template = templates[index];
+                  final cue = CaptionTemplatesCatalog.localizedPreviewCue(
+                    template,
+                    langCode,
+                  );
+                  return GestureDetector(
+                    onTap: () => _openCaptionTemplates(template.id),
+                    child: Container(
+                      width: 108,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          width: 1.1,
                         ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.14),
-                                Colors.black.withValues(alpha: 0.62),
-                              ],
-                              stops: const [0.35, 1.0],
-                            ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.26),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
-                        ),
-                        if (cue != null)
-                          CaptionOverlayRenderer(
-                            cue: cue,
-                            positionMs: cue.startMs + 500,
-                            style: template.style,
-                            scaleFactor: 0.44,
-                          ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 5,
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(11),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            MockVideoCanvas(
+                              sceneKind: template.sceneKind,
+                              compact: true,
                             ),
-                            color: Colors.black.withValues(alpha: 0.65),
-                            child: Text(
-                              template.title,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: 0.14),
+                                    Colors.black.withValues(alpha: 0.62),
+                                  ],
+                                  stops: const [0.35, 1.0],
+                                ),
                               ),
                             ),
-                          ),
+                            CaptionOverlayRenderer(
+                              cue: cue,
+                              positionMs: cue.startMs + 500,
+                              style: template.style,
+                              scaleFactor: 0.44,
+                            ),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 5,
+                                ),
+                                color: Colors.black.withValues(alpha: 0.65),
+                                child: Text(
+                                  template.title,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -851,19 +913,21 @@ class _HeroSlide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(
+          Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 RichText(
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   text: TextSpan(
-                    style: AppTextStyles.heroTitle.copyWith(fontSize: 21),
+                    style: AppTextStyles.heroTitle.copyWith(fontSize: 22.5),
                     children: [
                       TextSpan(text: data.titlePrefix),
                       TextSpan(
@@ -877,9 +941,10 @@ class _HeroSlide extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   data.subtitle,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.caption.copyWith(
+                    fontSize: 13,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -889,7 +954,7 @@ class _HeroSlide extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                      horizontal: 15,
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
@@ -915,7 +980,7 @@ class _HeroSlide extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               color: data.ctaTextColor,
                             ),
@@ -934,58 +999,70 @@ class _HeroSlide extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 18),
           GestureDetector(
             onTap: data.onTap,
             child: SizedBox(
-              width: 96,
-              height: 100,
+              width: 108,
+              height: 106,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
                 children: [
                   OverflowBox(
-                    maxWidth: 210,
-                    maxHeight: 210,
+                    maxWidth: 220,
+                    maxHeight: 220,
                     child: Container(
-                      width: 190,
-                      height: 190,
+                      width: 196,
+                      height: 196,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            data.accentColor.withValues(alpha: 0.32),
+                            data.accentColor.withValues(alpha: 0.34),
                             data.cardTintColor,
                             Colors.transparent,
                           ],
-                          stops: const [0.0, 0.45, 1.0],
+                          stops: const [0.0, 0.46, 1.0],
                         ),
                       ),
                     ),
                   ),
                   Container(
-                    width: 64,
-                    height: 64,
+                    width: 96,
+                    height: 96,
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      gradient: data.badgeGradient,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: data.accentColor.withValues(alpha: 0.52),
-                          blurRadius: 40,
-                          spreadRadius: 4,
-                        ),
-                        ...data.cardShadows,
-                      ],
+                      color: data.accentColor.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(26),
+                      border: Border.all(
+                        color: data.accentColor.withValues(alpha: 0.28),
+                      ),
                     ),
-                    child: Icon(
-                      data.icon,
-                      size: 31,
-                      color: data.badgeIconColor,
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        gradient: data.badgeGradient,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: data.accentColor.withValues(alpha: 0.52),
+                            blurRadius: 36,
+                            spreadRadius: 3,
+                          ),
+                          ...data.cardShadows,
+                        ],
+                      ),
+                      child: Icon(
+                        data.icon,
+                        size: 34,
+                        color: data.badgeIconColor,
+                      ),
                     ),
                   ),
                   Positioned(
-                    top: 2,
+                    top: 0,
                     right: 0,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -993,10 +1070,10 @@ class _HeroSlide extends StatelessWidget {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.52),
+                        color: Colors.black.withValues(alpha: 0.62),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.14),
+                          color: Colors.white.withValues(alpha: 0.16),
                         ),
                         boxShadow: [
                           BoxShadow(

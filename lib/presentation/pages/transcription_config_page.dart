@@ -167,7 +167,7 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                                 children: [
                                   _ConfigRow(
                                     label: 'Spoken Language',
-                                    valueText: lang.nativeName,
+                                    valueText: '${lang.nativeName} • Subtitles',
                                     onTap: () async {
                                       final picked =
                                           await LanguagePickerSheet.show(

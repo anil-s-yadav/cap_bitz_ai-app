@@ -1,6 +1,6 @@
 import '../../domain/entities/whisper_language.dart';
 
-/// Pinned quick-access languages plus all 99 supported Whisper languages.
+/// Pinned quick-access subtitle languages plus Hinglish & all supported Whisper languages.
 abstract final class WhisperLanguages {
   static const List<WhisperLanguage> pinned = [
     WhisperLanguage(
@@ -19,6 +19,12 @@ abstract final class WhisperLanguages {
       code: 'hi',
       name: 'Hindi',
       nativeName: 'हिंदी',
+      isPinned: true,
+    ),
+    WhisperLanguage(
+      code: 'hinglish',
+      name: 'Hinglish',
+      nativeName: 'Hindi + English',
       isPinned: true,
     ),
     WhisperLanguage(

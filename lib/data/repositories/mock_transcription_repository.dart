@@ -47,8 +47,7 @@ class MockTranscriptionRepository implements TranscriptionRepository {
       yield ProcessingProgressUpdate(
         stage: ProcessingStage.transcribingLocally,
         progress: 0.25 + (i / 12) * 0.60,
-        statusLine:
-            'Whisper ($modelId): Decoding segment $pct% (maxContext: 0)',
+        statusLine: 'CapBitz AI ($modelId): Decoding segment $pct%',
       );
       await Future<void>.delayed(const Duration(milliseconds: 130));
     }

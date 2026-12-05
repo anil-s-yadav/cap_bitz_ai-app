@@ -1020,7 +1020,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
 
   Widget _buildLanguagePanel(BuildContext context, CaptionProject project) {
     final lang = WhisperLanguages.byCode(project.languageCode);
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

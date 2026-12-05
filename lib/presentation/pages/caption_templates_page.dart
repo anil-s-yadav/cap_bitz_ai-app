@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/constants/whisper_languages.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -13,7 +14,9 @@ import '../../domain/entities/caption_cue.dart';
 import '../../domain/entities/caption_style_config.dart';
 import '../../domain/entities/caption_template_item.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
+import '../blocs/settings/settings_bloc.dart';
 import '../widgets/caption_overlay_renderer.dart';
+import '../widgets/language_picker_sheet.dart';
 import '../widgets/mock_video_canvas.dart';
 import 'caption_editor_page.dart';
 import 'video_picker_page.dart';
@@ -49,14 +52,16 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
     }
   }
 
-  List<CaptionTemplateItem> get _filteredTemplates {
+  List<CaptionTemplateItem> _filteredTemplatesFor(String langCode) {
+    final ordered = CaptionTemplatesCatalog.forLanguage(langCode);
     if (_selectedCategory == CaptionTemplateCategory.all) {
-      return _allTemplates;
+      return ordered;
     }
-    return _allTemplates.where((t) => t.category == _selectedCategory).toList();
+    return ordered.where((t) => t.category == _selectedCategory).toList();
   }
 
   Future<void> _openTemplatePreviewSheet(CaptionTemplateItem template) async {
+    final defaultLang = context.read<SettingsBloc>().state.defaultLanguageCode;
     final action = await showModalBottomSheet<_TemplateSheetAction>(
       context: context,
       isScrollControlled: true,
@@ -64,7 +69,10 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (_) => _TemplatePreviewBottomSheet(template: template),
+      builder: (_) => _TemplatePreviewBottomSheet(
+        template: template,
+        selectedLanguageCode: defaultLang,
+      ),
     );
 
     if (!mounted || action == null) return;
@@ -77,12 +85,16 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
   }
 
   Future<void> _launchVideoSelection(CaptionTemplateItem template) async {
+    final defaultLang = context.read<SettingsBloc>().state.defaultLanguageCode;
+    final chosenLang = defaultLang == 'auto'
+        ? template.languageCode
+        : defaultLang;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => VideoPickerPage(
           initialPreset: template.style.preset,
           initialDensity: template.density,
-          initialLanguageCode: template.languageCode,
+          initialLanguageCode: chosenLang,
         ),
       ),
     );
@@ -103,48 +115,114 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredTemplates;
+    return BlocBuilder<SettingsBloc, SettingsState>(
+      builder: (context, settingsState) {
+        final langCode = settingsState.defaultLanguageCode;
+        final lang = WhisperLanguages.byCode(langCode);
+        final filtered = _filteredTemplatesFor(langCode);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(filtered.length),
-            _buildCategoryFilterBar(),
-            const SizedBox(height: 12),
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.64,
-                ),
-                itemCount: filtered.length,
-                itemBuilder: (context, index) {
-                  final item = filtered[index];
-                  final staticCue = item.sampleCues.firstOrNull;
-                  final staticPos = staticCue != null
-                      ? staticCue.startMs + 650
-                      : 650;
-                  return RepaintBoundary(
-                    child: _TemplateGridCard(
-                      key: ValueKey(item.id),
-                      template: item,
-                      previewCue: staticCue,
-                      previewPosMs: staticPos,
-                      onTap: () => _openTemplatePreviewSheet(item),
-                      onUseTap: () => _launchVideoSelection(item),
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildTopBar(filtered.length),
+                _buildCategoryFilterBar(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: InkWell(
+                    onTap: () async {
+                      final picked = await LanguagePickerSheet.show(
+                        context,
+                        selectedCode: langCode,
+                      );
+                      if (picked != null && context.mounted) {
+                        context.read<SettingsBloc>().add(
+                          DefaultLanguageChanged(picked),
+                        );
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.badgeNew.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.subtitles_outlined,
+                            size: 16,
+                            color: AppColors.badgeNew,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Showing ${lang.name} subtitle samples.',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const Text(
+                            'Change',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.goldBright,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                ),
+                Expanded(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.64,
+                        ),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final staticCue =
+                          CaptionTemplatesCatalog.localizedPreviewCue(
+                            item,
+                            langCode,
+                          );
+                      final staticPos = staticCue.startMs + 650;
+                      return RepaintBoundary(
+                        child: _TemplateGridCard(
+                          key: ValueKey(item.id),
+                          template: item,
+                          previewCue: staticCue,
+                          previewPosMs: staticPos,
+                          onTap: () => _openTemplatePreviewSheet(item),
+                          onUseTap: () => _launchVideoSelection(item),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -227,9 +305,13 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
 enum _TemplateSheetAction { useInMyVideo, trySample }
 
 class _TemplatePreviewBottomSheet extends StatefulWidget {
-  const _TemplatePreviewBottomSheet({required this.template});
+  const _TemplatePreviewBottomSheet({
+    required this.template,
+    required this.selectedLanguageCode,
+  });
 
   final CaptionTemplateItem template;
+  final String selectedLanguageCode;
 
   @override
   State<_TemplatePreviewBottomSheet> createState() =>
@@ -242,9 +324,30 @@ class _TemplatePreviewBottomSheetState
   bool _audioReady = false;
   bool _isPlaying = true;
   bool _isMuted = false;
+  bool _useLanguageBeat = false;
+  int _audioEpoch = 0;
   int _positionMs = 0;
   Timer? _tickTimer;
   bool _disposed = false;
+
+  bool get _hasLocalizedBeat => CaptionTemplatesCatalog.supportsLocalizedLoop(
+    widget.selectedLanguageCode,
+  );
+
+  int get _activeDurationMs => _useLanguageBeat
+      ? CaptionTemplatesCatalog.beatSfxDurationMs
+      : widget.template.durationMs;
+
+  String get _activeAudioAssetPath => _useLanguageBeat
+      ? CaptionTemplatesCatalog.beatSfxAssetPath
+      : widget.template.audioAssetPath;
+
+  List<CaptionCue> get _activeCues => _useLanguageBeat
+      ? CaptionTemplatesCatalog.localizedLoopCues(
+          widget.template,
+          widget.selectedLanguageCode,
+        )
+      : widget.template.sampleCues;
 
   @override
   void initState() {
@@ -256,6 +359,7 @@ class _TemplatePreviewBottomSheetState
   @override
   void dispose() {
     _disposed = true;
+    _audioEpoch++;
     _tickTimer?.cancel();
     _audioController?.dispose();
     super.dispose();
@@ -264,33 +368,33 @@ class _TemplatePreviewBottomSheetState
   void _startTicker() {
     _tickTimer = Timer.periodic(const Duration(milliseconds: 30), (_) {
       if (!mounted || !_isPlaying) return;
+      final duration = _activeDurationMs;
       final ctrl = _audioController;
       if (ctrl != null && _audioReady && ctrl.value.isInitialized) {
-        final ms =
-            ctrl.value.position.inMilliseconds % widget.template.durationMs;
+        final ms = ctrl.value.position.inMilliseconds % duration;
         if (ms != _positionMs) {
           setState(() => _positionMs = ms);
         }
       } else {
         setState(() {
-          _positionMs = (_positionMs + 30) % widget.template.durationMs;
+          _positionMs = (_positionMs + 30) % duration;
         });
       }
     });
   }
 
   Future<void> _initAudio() async {
-    final controller = VideoPlayerController.asset(
-      widget.template.audioAssetPath,
-    );
+    final epoch = ++_audioEpoch;
+    final assetPath = _activeAudioAssetPath;
+    final controller = VideoPlayerController.asset(assetPath);
     try {
       await controller.initialize();
       await controller.setLooping(true);
       await controller.setVolume(_isMuted ? 0.0 : 1.0);
-      if (_isPlaying && !_disposed) {
+      if (_isPlaying && !_disposed && epoch == _audioEpoch) {
         await controller.play();
       }
-      if (!mounted || _disposed) {
+      if (!mounted || _disposed || epoch != _audioEpoch) {
         await controller.dispose();
         return;
       }
@@ -303,6 +407,19 @@ class _TemplatePreviewBottomSheetState
       // live animated caption loop smoothly via the fallback timer.
       await controller.dispose();
     }
+  }
+
+  Future<void> _setPreviewMode(bool useLanguageBeat) async {
+    if (_useLanguageBeat == useLanguageBeat) return;
+    final prev = _audioController;
+    setState(() {
+      _useLanguageBeat = useLanguageBeat;
+      _audioController = null;
+      _audioReady = false;
+      _positionMs = 0;
+    });
+    await prev?.dispose();
+    await _initAudio();
   }
 
   void _togglePlayPause() {
@@ -328,19 +445,21 @@ class _TemplatePreviewBottomSheetState
   }
 
   CaptionCue? _activeCueAt(int posMs) {
-    for (final cue in widget.template.sampleCues) {
+    final cues = _activeCues;
+    for (final cue in cues) {
       if (posMs >= cue.startMs && posMs <= cue.endMs) {
         return cue;
       }
     }
-    return widget.template.sampleCues.firstOrNull;
+    return cues.firstOrNull;
   }
 
   @override
   Widget build(BuildContext context) {
     final template = widget.template;
+    final selectedLang = WhisperLanguages.byCode(widget.selectedLanguageCode);
     final activeCue = _activeCueAt(_positionMs);
-    final progress = (_positionMs / template.durationMs).clamp(0.0, 1.0);
+    final progress = (_positionMs / _activeDurationMs).clamp(0.0, 1.0);
 
     return SafeArea(
       top: false,
@@ -456,6 +575,30 @@ class _TemplatePreviewBottomSheetState
                 ),
               ],
             ),
+            if (_hasLocalizedBeat) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _PreviewAudioChip(
+                      label: 'Voice Demo',
+                      icon: Icons.record_voice_over_rounded,
+                      selected: !_useLanguageBeat,
+                      onTap: () => _setPreviewMode(false),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _PreviewAudioChip(
+                      label: '${selectedLang.name} + Beat',
+                      icon: Icons.music_note_rounded,
+                      selected: _useLanguageBeat,
+                      onTap: () => _setPreviewMode(true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             Center(
               child: SizedBox(
@@ -784,6 +927,67 @@ class _TemplateGridCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewAudioChip extends StatelessWidget {
+  const _PreviewAudioChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.emerald.withValues(alpha: 0.22)
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? AppColors.emeraldBright : AppColors.border,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 13,
+              color: selected
+                  ? AppColors.emeraldBright
+                  : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: selected
+                      ? AppColors.emeraldBright
+                      : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

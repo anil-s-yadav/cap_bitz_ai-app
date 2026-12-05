@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cap_bitz/core/constants/token_cost_policy.dart';
+import 'package:cap_bitz/core/constants/whisper_languages.dart';
 import 'package:cap_bitz/core/utils/cue_segmenter.dart';
 import 'package:cap_bitz/data/datasources/app_preferences.dart';
 import 'package:cap_bitz/data/datasources/caption_templates_catalog.dart';
@@ -183,12 +184,13 @@ void main() {
   });
 
   group('CaptionTemplatesCatalog', () {
-    test('defines templates with audio assets and aligned word cues', () {
+    test('defines templates with M4A audio assets and aligned word cues', () {
+      expect(CaptionTemplatesCatalog.beatSfxAssetPath, endsWith('.m4a'));
       final templates = CaptionTemplatesCatalog.all;
       expect(templates.length, equals(6));
       for (final tpl in templates) {
         expect(tpl.audioAssetPath, startsWith('assets/audio/'));
-        expect(tpl.audioAssetPath, endsWith('.wav'));
+        expect(tpl.audioAssetPath, endsWith('.m4a'));
         expect(tpl.sampleCues, isNotEmpty);
         for (final cue in tpl.sampleCues) {
           expect(cue.words, isNotEmpty);
@@ -196,35 +198,123 @@ void main() {
         }
       }
     });
+
+    test(
+      'personalizes template order and Native + Romanized sample previews',
+      () {
+        final hiOrdered = CaptionTemplatesCatalog.forLanguage('hi');
+        expect(hiOrdered.first.id, 'tpl_hindi_indic');
+
+        final hinglishOrdered = CaptionTemplatesCatalog.forLanguage('hinglish');
+        expect(hinglishOrdered.first.id, 'tpl_active_word');
+
+        final hiCue = CaptionTemplatesCatalog.localizedPreviewCue(
+          hiOrdered.first,
+          'hi',
+        );
+        expect(RegExp(r'[\u0900-\u097F]').hasMatch(hiCue.text), isTrue);
+
+        final hiRomanHook = CaptionTemplatesCatalog.localizedPreviewCue(
+          CaptionTemplatesCatalog.all.firstWhere((t) => t.id == 'tpl_bold_pop'),
+          'hi',
+        );
+        expect(hiRomanHook.text, 'YE HINDI HAI DEKHO');
+
+        final mrRomanHook = CaptionTemplatesCatalog.localizedPreviewCue(
+          CaptionTemplatesCatalog.all.firstWhere((t) => t.id == 'tpl_bold_pop'),
+          'mr',
+        );
+        expect(mrRomanHook.text, 'HECH MARATHI AAHE');
+
+        final guRomanHook = CaptionTemplatesCatalog.localizedPreviewCue(
+          CaptionTemplatesCatalog.all.firstWhere((t) => t.id == 'tpl_bold_pop'),
+          'gu',
+        );
+        expect(guRomanHook.text, 'AA GUJARATI CHHE');
+
+        final hinglishCue = CaptionTemplatesCatalog.localizedPreviewCue(
+          hinglishOrdered.first,
+          'hinglish',
+        );
+        expect(hinglishCue.text, 'Har word pop karega');
+
+        expect(
+          CaptionTemplatesCatalog.supportsLocalizedLoop('hinglish'),
+          isTrue,
+        );
+        expect(CaptionTemplatesCatalog.supportsLocalizedLoop('en'), isFalse);
+        final loopCues = CaptionTemplatesCatalog.localizedLoopCues(
+          hinglishOrdered.first,
+          'hinglish',
+        );
+        expect(loopCues.length, 2);
+        expect(loopCues.first.text, 'Har word pop karega');
+        expect(
+          loopCues.last.endMs,
+          equals(CaptionTemplatesCatalog.beatSfxDurationMs),
+        );
+      },
+    );
   });
 
   group('LocalTranscriptionRepository language safeguards', () {
-    test('normalizes regional language codes to valid whisper.cpp codes', () {
-      expect(
-        LocalTranscriptionRepository.normalizeWhisperLanguageCode('hi'),
-        equals('hi'),
-      );
-      expect(
-        LocalTranscriptionRepository.normalizeWhisperLanguageCode('zh-TW'),
-        equals('zh'),
-      );
-      expect(
-        LocalTranscriptionRepository.normalizeWhisperLanguageCode('ht-HT'),
-        equals('ht'),
-      );
-      expect(
-        LocalTranscriptionRepository.normalizeWhisperLanguageCode('kk-KZ'),
-        equals('kk'),
-      );
-      expect(
-        LocalTranscriptionRepository.normalizeWhisperLanguageCode('mo'),
-        equals('ro'),
-      );
-      expect(
-        LocalTranscriptionRepository.normalizeWhisperLanguageCode(''),
-        equals('auto'),
-      );
-    });
+    test(
+      'normalizes regional language codes and Hinglish to valid whisper.cpp codes',
+      () {
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('hi'),
+          equals('hi'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('hinglish'),
+          equals('hi'),
+        );
+        expect(
+          WhisperLanguages.pinned.any((l) => l.code == 'hinglish'),
+          isTrue,
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('zh-TW'),
+          equals('zh'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('ht-HT'),
+          equals('ht'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('kk-KZ'),
+          equals('kk'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('mo'),
+          equals('ro'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('ia'),
+          equals('auto'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode('ga'),
+          equals('auto'),
+        );
+        expect(
+          LocalTranscriptionRepository.normalizeWhisperLanguageCode(''),
+          equals('auto'),
+        );
+      },
+    );
+
+    test(
+      'uses compact non-zero maxContext across English, Auto, and Hindi',
+      () {
+        for (final lang in ['en', 'auto', 'es', 'fr', 'hi', 'ta']) {
+          expect(
+            LocalTranscriptionRepository.effectiveMaxContextFor(lang),
+            greaterThan(0),
+          );
+        }
+      },
+    );
 
     test(
       'provides pure Devanagari anchor prompt for Hindi to prevent Urdu script drift',
@@ -236,6 +326,10 @@ void main() {
         expect(hiPrompt!, contains('हिंदी'));
         expect(RegExp(r'[\u0600-\u06FF]').hasMatch(hiPrompt), isFalse);
 
+        expect(
+          LocalTranscriptionRepository.scriptAnchorPromptFor('hinglish'),
+          contains('Hinglish'),
+        );
         expect(
           LocalTranscriptionRepository.scriptAnchorPromptFor('ta'),
           contains('தமிழ்'),

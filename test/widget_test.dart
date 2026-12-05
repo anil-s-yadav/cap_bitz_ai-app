@@ -35,6 +35,13 @@ void main() {
       // First launch asks for Country & Language before entering the main flow
       expect(find.text('1. Select Country'), findsOneWidget);
       expect(find.text('2. Caption Language'), findsOneWidget);
+      expect(
+        find.text(
+          'For video subtitles & templates only — app interface stays in English',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Hinglish • Hindi + English'), findsOneWidget);
       await tester.tap(find.text('United States'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
@@ -452,6 +459,68 @@ void main() {
       expect(creditsBloc.state.credits, 15);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Personalizes Home and Templates in selected Hinglish subtitle language while app stays English',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('India'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Hinglish • Hindi + English'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hinglish • Hindi + English'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Subtitles: Hinglish (Hindi + English)'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Tailored for Hinglish video subtitles'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('🔥 Caption Template'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('KAREGA'), findsWidgets);
+      expect(find.text('ABHI RUKO DEKHO'), findsWidgets);
+
+      await tester.tap(find.text('View more').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Showing Hinglish subtitle samples.'), findsOneWidget);
+      expect(find.text('KAREGA'), findsWidgets);
+      expect(find.text('ABHI RUKO DEKHO'), findsWidgets);
+
+      // Opening preview supports synced Voice Demo & localized Beat SFX mode.
+      await tester.tap(find.text('Active Word Pop').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Voice Demo'), findsOneWidget);
+      expect(find.text('Hinglish + Beat'), findsOneWidget);
+      expect(find.text('WATCH'), findsWidgets);
+      await tester.tap(find.text('Hinglish + Beat'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('WATCH'), findsNothing);
+      expect(find.text('KAREGA'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

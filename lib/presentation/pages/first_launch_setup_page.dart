@@ -210,7 +210,7 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Pick your country and caption language to tailor regional models, daily tokens, and fonts.',
+                        'App menus always stay in English. Pick your country and default video subtitle language to tailor templates, fonts, and AI models.',
                         style: AppTextStyles.body,
                       ),
                       const SizedBox(height: 20),
@@ -240,9 +240,17 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                       const SizedBox(height: 22),
                       _SetupSectionHeader(
                         stepLabel: '2. Caption Language',
-                        actionLabel: 'All 99 languages',
+                        actionLabel: 'All languages',
                         accentColor: AppColors.goldBright,
                         onActionTap: _openAllLanguages,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'For video subtitles & templates only — app interface stays in English',
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.emeraldBright,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Wrap(
@@ -298,8 +306,8 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                             child: Text(
                               selectedLanguage.nativeName ==
                                       selectedLanguage.name
-                                  ? selectedLanguage.name
-                                  : '${selectedLanguage.name} (${selectedLanguage.nativeName})',
+                                  ? 'Subtitles: ${selectedLanguage.name}'
+                                  : 'Subtitles: ${selectedLanguage.name} (${selectedLanguage.nativeName})',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.caption.copyWith(

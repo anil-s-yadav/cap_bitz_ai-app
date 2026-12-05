@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:whisper_ggml/whisper_ggml.dart';
 
@@ -203,7 +204,15 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
         final whisper = Whisper(model: spec?.whisperModel ?? WhisperModel.base);
         final threads = recommendedThreadCount(Platform.numberOfProcessors);
         final normalizedLang = normalizeWhisperLanguageCode(languageCode);
-        final anchorPrompt = scriptAnchorPromptFor(normalizedLang);
+        final promptKey = languageCode.trim().toLowerCase() == 'hinglish'
+            ? 'hinglish'
+            : normalizedLang;
+        final anchorPrompt = scriptAnchorPromptFor(promptKey);
+        final maxContext = effectiveMaxContextFor(normalizedLang);
+
+        debugPrint(
+          '[CapBitzWhisper] start lang=$languageCode->$normalizedLang model=$modelId threads=$threads maxContext=$maxContext hasPrompt=${anchorPrompt != null} durationMs=$durationMs',
+        );
 
         final startedAt = DateTime.now();
         var lastProgress = 0.30;
@@ -252,14 +261,14 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
                   threads: threads,
                   isNoTimestamps: false,
                   // Avoid max_len=1 token chopping so multi-byte Indic UTF-8 glyphs
-                  // and whole-phrase Hindi words decode cleanly before CueSegmenter chunks.
+                  // and whole-phrase words decode cleanly before CueSegmenter chunks.
                   splitOnWord: false,
                   initialPrompt: anchorPrompt,
                   noContext: true,
-                  // Use 0 when no prompt anchor is needed (fast zero carry-over);
-                  // use a compact 48-token budget with script anchors so whisper.cpp
-                  // keeps Devanagari/Indic script locking without multi-window blowups.
-                  maxContext: anchorPrompt == null ? 0 : 48,
+                  // Keep a compact non-zero context budget across ALL languages
+                  // (including English/Auto) because maxContext: 0 disables text
+                  // conditioning and can stall whisper.cpp on temperature fallbacks.
+                  maxContext: maxContext,
                   suppressNonSpeechTokens: true,
                 ),
                 onProgress: (percent) {
@@ -298,6 +307,10 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
 
         whisperPulseTimer.cancel();
         whisperPulseTimer = null;
+
+        debugPrint(
+          '[CapBitzWhisper] done lang=$normalizedLang elapsedMs=${DateTime.now().difference(startedAt).inMilliseconds} segments=${response.segments?.length ?? 0}',
+        );
 
         if (_cancelled) {
           await controller.close();
@@ -367,6 +380,14 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
     return controller.stream;
   }
 
+  /// Compact rolling text context budget applied uniformly to all languages
+  /// so non-script-anchored languages (e.g. English, Auto, Spanish) also avoid
+  /// `maxContext: 0` temperature-fallback stalls.
+  static const int defaultMaxContext = 64;
+
+  static int effectiveMaxContextFor(String normalizedLanguageCode) =>
+      defaultMaxContext;
+
   /// Caps ggml CPU workers to 2-4 threads so heterogeneous big.LITTLE mobile
   /// SoCs do not stall big performance cores on slow efficiency-core barriers.
   static int recommendedThreadCount(int processorCount) =>
@@ -405,11 +426,15 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
   static String normalizeWhisperLanguageCode(String code) {
     final trimmed = code.trim();
     if (trimmed.isEmpty || trimmed == 'auto') return 'auto';
-    return switch (trimmed) {
-      'zh-TW' => 'zh',
-      'ht-HT' => 'ht',
-      'kk-KZ' => 'kk',
+    return switch (trimmed.toLowerCase()) {
+      'hinglish' => 'hi',
+      'zh-tw' => 'zh',
+      'ht-ht' => 'ht',
+      'kk-kz' => 'kk',
       'mo' => 'ro',
+      // whisper.cpp v1.9.5 g_lang table omits Interlingua ('ia') and Irish ('ga');
+      // fall back safely to auto-detect instead of failing whisper_lang_id.
+      'ia' || 'ga' => 'auto',
       _ => trimmed,
     };
   }
@@ -418,6 +443,8 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
   /// of drifting to Urdu Perso-Arabic) without bloating token context.
   static String? scriptAnchorPromptFor(String normalizedLanguageCode) {
     return switch (normalizedLanguageCode) {
+      'hinglish' =>
+        'Namaste dosto, aaj ka video Hindi aur English Hinglish mein hai.',
       'hi' => 'नमस्ते, यह हिंदी वीडियो है।',
       'mr' => 'नमस्कार, हा मराठी व्हिडिओ आहे।',
       'ne' => 'नमस्ते, यो नेपाली भिडियो हो।',

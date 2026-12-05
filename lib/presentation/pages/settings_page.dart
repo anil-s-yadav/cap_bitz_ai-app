@@ -114,8 +114,9 @@ class SettingsPage extends StatelessWidget {
                             ),
                             _SettingsRowData(
                               icon: Icons.language_rounded,
-                              title: 'Default Transcription Language',
-                              trailingText: defaultLang.nativeName,
+                              title: 'Default Subtitle Language',
+                              trailingText:
+                                  '${defaultLang.name} (Subtitles only)',
                               onTap: () async {
                                 final picked = await LanguagePickerSheet.show(
                                   context,

@@ -146,7 +146,7 @@ abstract final class MockSeedData {
     required CaptionDensity density,
     required int durationMs,
   }) {
-    final isHindi = languageCode == 'hi' || languageCode == 'mr';
+    final isHinglish = languageCode == 'hinglish';
     final isDevanagari = languageCode == 'hi' || languageCode == 'mr';
 
     if (density == CaptionDensity.standardSubtitles) {
@@ -158,7 +158,7 @@ abstract final class MockSeedData {
               'दोनों पैर मिलाकर छोटे-छोटे कदम से दूर हटें',
               'सुरक्षा नियमों को शेयर करें और सतर्क रहें',
             ]
-          : isHindi
+          : isHinglish
           ? [
               'Maan lijiye baarish mein 11,000 volts ka wire gir gaya',
               'Toh turant kam se kam 35 feet door hat jaaiye',
@@ -175,6 +175,10 @@ abstract final class MockSeedData {
             ];
 
       return _distributeLines(lines, durationMs);
+    }
+
+    if (isHinglish) {
+      return stormSafetyHinglishCues();
     }
 
     final chunks = isDevanagari

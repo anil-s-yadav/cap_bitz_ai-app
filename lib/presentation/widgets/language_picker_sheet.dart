@@ -72,10 +72,22 @@ class _LanguagePickerSheetState extends State<LanguagePickerSheet> {
               padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
               child: Row(
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'Spoken Language (99 Whisper Languages)',
-                      style: AppTextStyles.sheetTitle,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Video Subtitle Language',
+                          style: AppTextStyles.sheetTitle,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Changes captions & templates only.',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.emeraldBright,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   IconButton(
@@ -92,7 +104,8 @@ class _LanguagePickerSheetState extends State<LanguagePickerSheet> {
                 onChanged: (val) => setState(() => _query = val),
                 style: AppTextStyles.rowTitle,
                 decoration: InputDecoration(
-                  hintText: 'Search Hindi, Marathi, Tamil, English...',
+                  hintText:
+                      'Search Hindi, Hinglish, Marathi, Tamil, English...',
                   hintStyle: AppTextStyles.body.copyWith(
                     color: AppColors.textMuted,
                   ),
