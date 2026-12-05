@@ -22,8 +22,8 @@ import '../widgets/tokens_usage_sheet.dart';
 import '../widgets/top_bar_right_actions.dart';
 import 'model_manager_page.dart';
 
-/// Settings screen with obsidian dark cards,
-/// header row, featured gold CTA banner, and clean chevron list rows.
+/// Studio-themed Settings hub matching CapBitz's cinema dark glass palette,
+/// featuring a glowing Pro banner, visual token rate breakdown, and categorized controls.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -37,229 +37,374 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: BlocBuilder<SettingsBloc, SettingsState>(
-          builder: (context, settingsState) {
-            return BlocBuilder<ModelManagerBloc, ModelManagerState>(
-              builder: (context, modelState) {
-                final activeModel = modelState.activeModel;
-                final country = SupportedCountries.byCode(
-                  settingsState.countryCode,
-                );
-                final defaultLang = WhisperLanguages.byCode(
-                  settingsState.defaultLanguageCode,
-                );
+      body: BlocBuilder<SettingsBloc, SettingsState>(
+        builder: (context, settingsState) {
+          return BlocBuilder<ModelManagerBloc, ModelManagerState>(
+            builder: (context, modelState) {
+              final activeModel = modelState.activeModel;
+              final country = SupportedCountries.byCode(
+                settingsState.countryCode,
+              );
+              final defaultLang = WhisperLanguages.byCode(
+                settingsState.defaultLanguageCode,
+              );
 
-                return BlocBuilder<CreditsBloc, CreditsState>(
-                  builder: (context, creditsState) {
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 92),
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: ActiveModelPill(
-                                onTap: () => _openModelManager(context),
+              return BlocBuilder<CreditsBloc, CreditsState>(
+                builder: (context, creditsState) {
+                  return Stack(
+                    children: [
+                      // Subtle top atmospheric cinema backdrop fade
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 250,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  (creditsState.isProSubscribed
+                                          ? AppColors.heroGoldTop
+                                          : AppColors.heroEmeraldTop)
+                                      .withValues(alpha: 0.85),
+                                  AppColors.background,
+                                ],
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            TopBarRightActions(
-                              onNotificationsTap: () =>
-                                  NotificationsSheet.show(context),
-                              onPremiumTap: () => PremiumSheet.show(context),
-                            ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 16),
-                        _buildProfileHeader(context, creditsState),
-                        const SizedBox(height: 16),
-                        _buildProBannerCard(context, creditsState),
-                        const SizedBox(height: 14),
-                        _buildTokenUsageCard(context, creditsState),
-                        const SizedBox(height: 14),
-                        _SettingsGroupCard(
-                          items: [
-                            _SettingsRowData(
-                              icon: Icons.memory_rounded,
-                              title: 'AI Speech Models',
-                              trailingText: activeModel != null
-                                  ? '${activeModel.title} (${activeModel.sizeMb.round()} MB)'
-                                  : 'Choose Model',
-                              onTap: () => _openModelManager(context),
-                            ),
-                            _SettingsRowData(
-                              icon: Icons.toll_rounded,
-                              title: 'Tokens & Usage Guide',
-                              trailingText: creditsState.isProSubscribed
-                                  ? 'Unlimited (Pro)'
-                                  : '${creditsState.credits} left (+${creditsState.dailyDepositAmount}/day)',
-                              onTap: () => TokensUsageSheet.show(context),
-                            ),
-                            _SettingsRowData(
-                              icon: Icons.public_rounded,
-                              title: 'Country & Region',
-                              trailingText: '${country.flag} ${country.name}',
-                              onTap: () async {
-                                final picked = await CountryPickerSheet.show(
-                                  context,
-                                  selectedCode: settingsState.countryCode,
-                                );
-                                if (picked != null && context.mounted) {
-                                  context.read<SettingsBloc>().add(
-                                    DefaultCountryChanged(picked),
-                                  );
-                                }
-                              },
-                            ),
-                            _SettingsRowData(
-                              icon: Icons.language_rounded,
-                              title: 'Default Subtitle Language',
-                              trailingText:
-                                  '${defaultLang.name} (Subtitles only)',
-                              onTap: () async {
-                                final picked = await LanguagePickerSheet.show(
-                                  context,
-                                  selectedCode:
-                                      settingsState.defaultLanguageCode,
-                                );
-                                if (picked != null && context.mounted) {
-                                  context.read<SettingsBloc>().add(
-                                    DefaultLanguageChanged(picked),
-                                  );
-                                }
-                              },
-                            ),
-                            _SettingsRowData(
-                              icon: Icons.subtitles_outlined,
-                              title: 'Default Caption Density',
-                              trailingText:
-                                  settingsState.defaultDensity.shortLabel,
-                              onTap: () =>
-                                  _showDensityPicker(context, settingsState),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        _SettingsGroupCard(
-                          items: [
-                            _SettingsRowData(
-                              icon: Icons.high_quality_outlined,
-                              title: 'Default Export Quality',
-                              trailingText:
-                                  settingsState.defaultResolution.label,
-                              onTap: () =>
-                                  _showResolutionPicker(context, settingsState),
-                            ),
-                            _SettingsRowData(
-                              icon: Icons.font_download_outlined,
-                              title: 'Indic Subtitle Fonts',
-                              trailingText: '6 Noto Fonts',
-                              onTap: () => _showIndicFontsDialog(context),
-                            ),
-                            _SettingsRowData(
-                              icon: Icons.rocket_launch_outlined,
-                              title: 'Preview First-Launch Setup',
-                              onTap: () => context
-                                  .read<NavigationCubit>()
-                                  .showCountryLanguageSetup(true),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        _SettingsGroupCard(
-                          items: [
-                            _SettingsRowData(
-                              icon: Icons.cleaning_services_outlined,
-                              title: 'Clear Cache',
-                              trailingText:
-                                  '${settingsState.cacheSizeMb.toStringAsFixed(2)} MB',
-                              onTap: () {
-                                context.read<SettingsBloc>().add(
-                                  const ClearCacheRequested(),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Cleared temporary WAV and render cache',
-                                    ),
+                      ),
+                      SafeArea(
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: ActiveModelPill(
+                                    onTap: () => _openModelManager(context),
                                   ),
-                                );
-                              },
+                                ),
+                                const SizedBox(width: 8),
+                                TopBarRightActions(
+                                  onNotificationsTap: () =>
+                                      NotificationsSheet.show(context),
+                                  onPremiumTap: () =>
+                                      PremiumSheet.show(context),
+                                ),
+                              ],
                             ),
-                            _SettingsRowData(
-                              icon: Icons.info_outline_rounded,
-                              title: 'About CapBitz AI',
-                              onTap: () => _showAboutDialog(context),
+                            const SizedBox(height: 16),
+                            _buildStudioHeader(context, creditsState),
+                            const SizedBox(height: 16),
+                            _buildProBannerCard(context, creditsState),
+                            const SizedBox(height: 14),
+                            _buildTokenUsageCard(context, creditsState),
+                            const SizedBox(height: 20),
+                            const _SectionLabel(title: 'AI & SUBTITLE STUDIO'),
+                            const SizedBox(height: 8),
+                            _SettingsGroupCard(
+                              items: [
+                                _SettingsRowData(
+                                  icon: Icons.memory_rounded,
+                                  accentColor: AppColors.emeraldBright,
+                                  title: 'AI Speech Models',
+                                  subtitle: activeModel != null
+                                      ? '${activeModel.sizeMb.round()} MB ready on device'
+                                      : 'Select Whisper GGML engine',
+                                  trailingBadge: activeModel?.title ?? 'Select',
+                                  onTap: () => _openModelManager(context),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.toll_rounded,
+                                  accentColor: AppColors.goldBright,
+                                  title: 'Tokens & Usage Guide',
+                                  subtitle: creditsState.isProSubscribed
+                                      ? 'Unlimited renders & exports'
+                                      : '+${creditsState.dailyDepositAmount}/day default • 5 to 35 per video',
+                                  trailingText: creditsState.isProSubscribed
+                                      ? 'Unlimited (Pro)'
+                                      : '${creditsState.credits} left',
+                                  onTap: () => TokensUsageSheet.show(context),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.language_rounded,
+                                  accentColor: AppColors.emeraldBright,
+                                  title: 'Default Subtitle Language',
+                                  subtitle:
+                                      'Applies to captions & templates — UI stays English',
+                                  trailingText: defaultLang.name,
+                                  onTap: () async {
+                                    final picked =
+                                        await LanguagePickerSheet.show(
+                                          context,
+                                          selectedCode:
+                                              settingsState.defaultLanguageCode,
+                                        );
+                                    if (picked != null && context.mounted) {
+                                      context.read<SettingsBloc>().add(
+                                        DefaultLanguageChanged(picked),
+                                      );
+                                    }
+                                  },
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.public_rounded,
+                                  accentColor: const Color(0xFF5EC2FF),
+                                  title: 'Country & Region',
+                                  trailingText:
+                                      '${country.flag} ${country.name}',
+                                  onTap: () async {
+                                    final picked =
+                                        await CountryPickerSheet.show(
+                                          context,
+                                          selectedCode:
+                                              settingsState.countryCode,
+                                        );
+                                    if (picked != null && context.mounted) {
+                                      context.read<SettingsBloc>().add(
+                                        DefaultCountryChanged(picked),
+                                      );
+                                    }
+                                  },
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.subtitles_outlined,
+                                  accentColor: AppColors.goldBright,
+                                  title: 'Default Caption Density',
+                                  trailingText:
+                                      settingsState.defaultDensity.shortLabel,
+                                  onTap: () => _showDensityPicker(
+                                    context,
+                                    settingsState,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            const _SectionLabel(title: 'EXPORT & TYPOGRAPHY'),
+                            const SizedBox(height: 8),
+                            _SettingsGroupCard(
+                              items: [
+                                _SettingsRowData(
+                                  icon: Icons.high_quality_outlined,
+                                  accentColor: AppColors.emeraldBright,
+                                  title: 'Default Export Quality',
+                                  subtitle:
+                                      settingsState.defaultResolution.detail,
+                                  trailingText:
+                                      settingsState.defaultResolution.label,
+                                  onTap: () => _showResolutionPicker(
+                                    context,
+                                    settingsState,
+                                  ),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.font_download_outlined,
+                                  accentColor: AppColors.goldBright,
+                                  title: 'Indic Subtitle Fonts',
+                                  subtitle:
+                                      'Devanagari, Tamil, Telugu, Bengali, Gujarati',
+                                  trailingText: '6 Noto Fonts',
+                                  onTap: () => _showIndicFontsDialog(context),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.rocket_launch_outlined,
+                                  accentColor: AppColors.redBright,
+                                  title: 'Preview First-Launch Setup',
+                                  subtitle:
+                                      'Re-open country & subtitle language selector',
+                                  onTap: () => context
+                                      .read<NavigationCubit>()
+                                      .showCountryLanguageSetup(true),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            const _SectionLabel(title: 'STORAGE & ABOUT'),
+                            const SizedBox(height: 8),
+                            _SettingsGroupCard(
+                              items: [
+                                _SettingsRowData(
+                                  icon: Icons.cleaning_services_outlined,
+                                  accentColor: AppColors.redBright,
+                                  title: 'Clear Cache',
+                                  subtitle: 'Temporary audio & render files',
+                                  trailingBadge:
+                                      '${settingsState.cacheSizeMb.toStringAsFixed(2)} MB',
+                                  onTap: () {
+                                    context.read<SettingsBloc>().add(
+                                      const ClearCacheRequested(),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Cleared temporary WAV and render cache',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.info_outline_rounded,
+                                  accentColor: AppColors.textSecondary,
+                                  title: 'About CapBitz AI',
+                                  trailingText: 'v1.0.0',
+                                  onTap: () => _showAboutDialog(context),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    );
-                  },
-                );
-              },
-            );
-          },
-        ),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
       ),
     );
   }
 
-  Widget _buildProfileHeader(BuildContext context, CreditsState creditsState) {
-    return Row(
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              colors: [AppColors.gold, AppColors.red],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+  Widget _buildStudioHeader(BuildContext context, CreditsState creditsState) {
+    final String planPill;
+    final Color pillColor;
+    if (creditsState.isProSubscribed) {
+      planPill = 'PRO MEMBER';
+      pillColor = AppColors.goldBright;
+    } else if (creditsState.hasTrialAccess) {
+      planPill = 'TRIAL • ${creditsState.trialDaysRemaining}D LEFT';
+      pillColor = AppColors.emeraldBright;
+    } else {
+      planPill = 'FREE PLAN';
+      pillColor = AppColors.textSecondary;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(15),
+              gradient: const LinearGradient(
+                colors: [AppColors.gold, AppColors.red],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.gold.withValues(alpha: 0.28),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.closed_caption_rounded,
+              color: Colors.white,
+              size: 26,
             ),
           ),
-          child: const Icon(
-            Icons.closed_caption_rounded,
-            color: Colors.white,
-            size: 25,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Flexible(
+                      child: Text(
+                        AppConstants.playStoreTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.sectionTitle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pillColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: pillColor.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Text(
+                        planPill,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: pillColor,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  creditsState.isProSubscribed
+                      ? 'All studio AI models & 1080p HD exports unlocked'
+                      : 'Settings & Studio Preferences • App UI in English',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.caption,
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                AppConstants.playStoreTitle,
-                style: AppTextStyles.sectionTitle,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                creditsState.isProSubscribed
-                    ? 'CapBitz Pro Member • All Models Unlocked'
-                    : creditsState.hasTrialAccess
-                    ? '1-Month Free Trial (${creditsState.trialDaysRemaining}d left) • ${creditsState.credits} Tokens'
-                    : 'Free Plan • ${creditsState.credits} Tokens (+${creditsState.dailyDepositAmount}/day)',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.caption,
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildProBannerCard(BuildContext context, CreditsState creditsState) {
+    final isPro = creditsState.isProSubscribed;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.borderSubtle),
+        gradient: LinearGradient(
+          colors: isPro
+              ? [
+                  AppColors.heroEmeraldTop.withValues(alpha: 0.85),
+                  AppColors.surface,
+                ]
+              : [AppColors.heroGoldTop, AppColors.surface],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: (isPro ? AppColors.emeraldBright : AppColors.goldBright)
+              .withValues(alpha: 0.42),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: (isPro ? AppColors.emerald : AppColors.gold).withValues(
+              alpha: 0.14,
+            ),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -269,26 +414,61 @@ class SettingsPage extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.workspace_premium_rounded,
-                      size: 18,
-                      color: AppColors.goldBright,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.goldBadgeGradient,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: const [
+                          Icon(
+                            Icons.workspace_premium_rounded,
+                            size: 13,
+                            color: AppColors.onAccent,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'PRO',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.onAccent,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'PRO',
-                      style: AppTextStyles.sectionTitle.copyWith(
-                        letterSpacing: 0.4,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        isPro ? 'Studio Plan Active' : '50% OFF Launch Offer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: isPro
+                              ? AppColors.emeraldBright
+                              : AppColors.goldBright,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
-                  creditsState.isProSubscribed
-                      ? 'All paid Pro AI models, ad-free exports & unlimited tokens active.'
-                      : 'All Pro AI models free for 1 month! Upgrade for ad-free HD exports & unlimited credits.',
-                  style: AppTextStyles.body.copyWith(fontSize: 13),
+                  isPro
+                      ? 'All Pro AI models, ad-free 1080p HD exports & unlimited tokens active.'
+                      : 'Unlock ad-free 1080p HD exports, unlimited tokens & all Pro AI models.',
+                  style: AppTextStyles.body.copyWith(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -297,17 +477,17 @@ class SettingsPage extends StatelessWidget {
           ElevatedButton(
             onPressed: () => PremiumSheet.show(context),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.gold,
-              foregroundColor: AppColors.onAccent,
+              backgroundColor: isPro ? AppColors.emerald : AppColors.gold,
+              foregroundColor: isPro ? Colors.white : AppColors.onAccent,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
             ),
             child: Text(
-              creditsState.isProSubscribed ? 'Active' : 'Upgrade',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              isPro ? 'Active' : 'Upgrade',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
             ),
           ),
         ],
@@ -318,63 +498,133 @@ class SettingsPage extends StatelessWidget {
   Widget _buildTokenUsageCard(BuildContext context, CreditsState creditsState) {
     return InkWell(
       onTap: () => TokensUsageSheet.show(context),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.gold.withValues(alpha: 0.34)),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.gold.withValues(alpha: 0.36)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.toll_rounded,
-                  size: 18,
-                  color: AppColors.goldBright,
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.toll_rounded,
+                    size: 19,
+                    color: AppColors.goldBright,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    creditsState.isProSubscribed
-                        ? 'Unlimited Tokens (Pro Active)'
-                        : '${creditsState.credits} Tokens Remaining',
-                    style: AppTextStyles.rowTitle.copyWith(
-                      color: AppColors.goldBright,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        creditsState.isProSubscribed
+                            ? 'Unlimited Tokens (Pro Active)'
+                            : '${creditsState.credits} Tokens Remaining',
+                        style: AppTextStyles.rowTitle.copyWith(
+                          color: AppColors.goldBright,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        '+${creditsState.dailyDepositAmount} added daily • Earn +${TokenCostPolicy.watchAdRewardTokens} by watching an ad',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Text(
-                  'Details',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.emeraldBright,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
                   ),
-                ),
-                const SizedBox(width: 2),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: AppColors.emeraldBright,
+                  decoration: BoxDecoration(
+                    color: AppColors.emerald.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Text(
+                        'Details',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.emeraldBright,
+                        ),
+                      ),
+                      SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: AppColors.emeraldBright,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              '+${creditsState.dailyDepositAmount} tokens added daily by default • Watch Ad (+${TokenCostPolicy.watchAdRewardTokens})',
-              style: AppTextStyles.caption.copyWith(
-                color: AppColors.textPrimary,
-              ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tier in TokenCostPolicy.tiers)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.borderSubtle),
+                    ),
+                    child: RichText(
+                      text: TextSpan(
+                        style: const TextStyle(fontSize: 11),
+                        children: [
+                          TextSpan(
+                            text: '${tier.label}: ',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          TextSpan(
+                            text: '${tier.tokens}',
+                            style: const TextStyle(
+                              color: AppColors.goldBright,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
             Text(
-              'Token Usage: Under 10m = 5 • 10–30m = 10 • 30–60m = 20 • 1h+ = 35 (same rates apply on regenerates).',
-              style: AppTextStyles.caption,
+              'Same duration rates apply when regenerating captions.',
+              style: AppTextStyles.caption.copyWith(fontSize: 11),
             ),
           ],
         ),
@@ -389,31 +639,27 @@ class SettingsPage extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.bottomSheet,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const _SheetHandle(),
+              const SizedBox(height: 14),
               const Text(
                 'Default Caption Density',
                 style: AppTextStyles.sheetTitle,
               ),
               const SizedBox(height: 12),
               for (final density in CaptionDensity.values)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    density.displayName,
-                    style: AppTextStyles.rowTitle,
-                  ),
-                  trailing: state.defaultDensity == density
-                      ? const Icon(
-                          Icons.check_circle,
-                          color: AppColors.emeraldBright,
-                        )
-                      : null,
+                _PickerOptionCard(
+                  title: density.displayName,
+                  selected: state.defaultDensity == density,
                   onTap: () {
                     context.read<SettingsBloc>().add(
                       DefaultDensityChanged(density),
@@ -435,29 +681,28 @@ class SettingsPage extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.bottomSheet,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const _SheetHandle(),
+              const SizedBox(height: 14),
               const Text(
                 'Default Export Resolution',
                 style: AppTextStyles.sheetTitle,
               ),
               const SizedBox(height: 12),
               for (final res in ExportResolution.values)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(res.label, style: AppTextStyles.rowTitle),
-                  subtitle: Text(res.detail, style: AppTextStyles.caption),
-                  trailing: state.defaultResolution == res
-                      ? const Icon(
-                          Icons.check_circle,
-                          color: AppColors.emeraldBright,
-                        )
-                      : null,
+                _PickerOptionCard(
+                  title: res.label,
+                  subtitle: res.detail,
+                  selected: state.defaultResolution == res,
                   onTap: () {
                     context.read<SettingsBloc>().add(
                       DefaultResolutionChanged(res),
@@ -476,6 +721,11 @@ class SettingsPage extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppColors.bottomSheet,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppColors.borderSubtle),
+        ),
         title: const Text(
           'Bundled Subtitle Fonts',
           style: AppTextStyles.sheetTitle,
@@ -495,7 +745,10 @@ class SettingsPage extends StatelessWidget {
             onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const Text(
               'Close',
-              style: TextStyle(color: AppColors.emeraldBright),
+              style: TextStyle(
+                color: AppColors.emeraldBright,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -507,6 +760,11 @@ class SettingsPage extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppColors.bottomSheet,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppColors.borderSubtle),
+        ),
         title: const Text(
           AppConstants.playStoreTitle,
           style: AppTextStyles.sheetTitle,
@@ -523,7 +781,10 @@ class SettingsPage extends StatelessWidget {
             onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const Text(
               'OK',
-              style: TextStyle(color: AppColors.emeraldBright),
+              style: TextStyle(
+                color: AppColors.emeraldBright,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -532,17 +793,130 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.9,
+          color: AppColors.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetHandle extends StatelessWidget {
+  const _SheetHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 40,
+        height: 4,
+        decoration: BoxDecoration(
+          color: AppColors.border,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+  }
+}
+
+class _PickerOptionCard extends StatelessWidget {
+  const _PickerOptionCard({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.emerald.withValues(alpha: 0.14)
+                : AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? AppColors.emeraldBright
+                  : AppColors.borderSubtle,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTextStyles.rowTitle.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: AppTextStyles.caption),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                color: selected ? AppColors.emeraldBright : AppColors.iconMuted,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SettingsRowData {
   const _SettingsRowData({
     required this.icon,
+    required this.accentColor,
     required this.title,
     required this.onTap,
+    this.subtitle,
     this.trailingText,
+    this.trailingBadge,
   });
 
   final IconData icon;
+  final Color accentColor;
   final String title;
+  final String? subtitle;
   final String? trailingText;
+  final String? trailingBadge;
   final VoidCallback onTap;
 }
 
@@ -556,61 +930,110 @@ class _SettingsGroupCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Column(
         children: [
-          for (var i = 0; i < items.length; i++)
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              const Divider(height: 1, indent: 60, color: AppColors.divider),
             InkWell(
               onTap: items[i].onTap,
               borderRadius: BorderRadius.vertical(
-                top: i == 0 ? const Radius.circular(14) : Radius.zero,
+                top: i == 0 ? const Radius.circular(16) : Radius.zero,
                 bottom: i == items.length - 1
-                    ? const Radius.circular(14)
+                    ? const Radius.circular(16)
                     : Radius.zero,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 16,
+                  horizontal: 14,
+                  vertical: 13,
                 ),
                 child: Row(
                   children: [
-                    Icon(items[i].icon, size: 21, color: AppColors.iconMuted),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        items[i].title,
-                        style: AppTextStyles.rowTitle,
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: items[i].accentColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        items[i].icon,
+                        size: 19,
+                        color: items[i].accentColor,
                       ),
                     ),
-                    if (items[i].trailingText != null) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(items[i].title, style: AppTextStyles.rowTitle),
+                          if (items[i].subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              items[i].subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption.copyWith(
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (items[i].trailingBadge != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.borderSubtle),
+                        ),
+                        child: Text(
+                          items[i].trailingBadge!,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ] else if (items[i].trailingText != null) ...[
                       const SizedBox(width: 8),
                       Flexible(
-                        flex: 2,
+                        flex: 3,
                         child: Text(
                           items[i].trailingText!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.end,
                           style: AppTextStyles.bodyMedium.copyWith(
-                            color: AppColors.textMuted,
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
                     ],
+                    const SizedBox(width: 4),
                     const Icon(
                       Icons.chevron_right_rounded,
-                      size: 20,
+                      size: 19,
                       color: AppColors.iconMuted,
                     ),
                   ],
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
