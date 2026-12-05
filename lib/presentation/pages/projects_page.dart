@@ -43,136 +43,169 @@ class ProjectsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: BlocBuilder<ProjectsBloc, ProjectsState>(
-          builder: (context, state) {
-            final projects = state.filteredProjects;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Recent Projects',
-                          style: AppTextStyles.heroTitle,
-                        ),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: () => _openVideoPicker(context),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('New'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.emerald,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 250,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      AppColors.heroCrimsonTop.withValues(alpha: 0.90),
+                      AppColors.background,
                     ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    onChanged: (q) => context.read<ProjectsBloc>().add(
-                      SearchProjectsChanged(q),
-                    ),
-                    style: AppTextStyles.rowTitle,
-                    decoration: InputDecoration(
-                      hintText: 'Search projects...',
-                      hintStyle: AppTextStyles.body.copyWith(
-                        color: AppColors.textMuted,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        color: AppColors.iconMuted,
-                      ),
-                      filled: true,
-                      fillColor: AppColors.surface,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.emerald),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 36,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    children: [
-                      for (final filter in ProjectFilter.values) ...[
-                        _FilterChip(
-                          label: switch (filter) {
-                            ProjectFilter.all => 'All',
-                            ProjectFilter.reels => 'Reels 9:16',
-                            ProjectFilter.hindi => 'Hindi / Marathi',
-                            ProjectFilter.english => 'English',
-                          },
-                          selected: state.filter == filter,
-                          onTap: () => context.read<ProjectsBloc>().add(
-                            FilterProjectsChanged(filter),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: BlocBuilder<ProjectsBloc, ProjectsState>(
+              builder: (context, state) {
+                final projects = state.filteredProjects;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Recent Projects',
+                              style: AppTextStyles.heroTitle,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: state.isLoading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.emeraldBright,
-                          ),
-                        )
-                      : projects.isEmpty
-                      ? _EmptyProjectsState(
-                          onImport: () => _openVideoPicker(context),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
-                          itemCount: projects.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final project = projects[index];
-                            return _ProjectCard(
-                              project: project,
-                              onEdit: () => _openEditor(context, project),
-                              onPreviewSrt: () => SrtAssPreviewSheet.show(
-                                context,
-                                project: project,
+                          ElevatedButton.icon(
+                            onPressed: () => _openVideoPicker(context),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('New'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.emerald,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
                               ),
-                              onDelete: () => _confirmDelete(context, project),
-                            );
-                          },
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: TextField(
+                        onChanged: (q) => context.read<ProjectsBloc>().add(
+                          SearchProjectsChanged(q),
                         ),
-                ),
-              ],
-            );
-          },
-        ),
+                        style: AppTextStyles.rowTitle,
+                        decoration: InputDecoration(
+                          hintText: 'Search projects...',
+                          hintStyle: AppTextStyles.body.copyWith(
+                            color: AppColors.textMuted,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            color: AppColors.iconMuted,
+                          ),
+                          filled: true,
+                          fillColor: AppColors.surface,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: AppColors.border,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: AppColors.border,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: AppColors.emerald,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          for (final filter in ProjectFilter.values) ...[
+                            _FilterChip(
+                              label: switch (filter) {
+                                ProjectFilter.all => 'All',
+                                ProjectFilter.reels => 'Reels 9:16',
+                                ProjectFilter.hindi => 'Hindi / Marathi',
+                                ProjectFilter.english => 'English',
+                              },
+                              selected: state.filter == filter,
+                              onTap: () => context.read<ProjectsBloc>().add(
+                                FilterProjectsChanged(filter),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: state.isLoading
+                          ? const Center(
+                              child: CircularProgressIndicator(
+                                color: AppColors.emeraldBright,
+                              ),
+                            )
+                          : projects.isEmpty
+                          ? _EmptyProjectsState(
+                              onImport: () => _openVideoPicker(context),
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
+                              itemCount: projects.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final project = projects[index];
+                                return _ProjectCard(
+                                  project: project,
+                                  onEdit: () => _openEditor(context, project),
+                                  onPreviewSrt: () => SrtAssPreviewSheet.show(
+                                    context,
+                                    project: project,
+                                  ),
+                                  onDelete: () =>
+                                      _confirmDelete(context, project),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

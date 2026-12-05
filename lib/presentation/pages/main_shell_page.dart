@@ -3,8 +3,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../data/datasources/app_platform_service.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import 'first_launch_setup_page.dart';
 import 'home_page.dart';
@@ -12,9 +14,80 @@ import 'model_manager_page.dart';
 import 'projects_page.dart';
 import 'settings_page.dart';
 
-/// Root 3-tab shell matching Screenshots 1 & 5 (Home, Projects, Settings).
-class MainShellPage extends StatelessWidget {
+/// Root 3-tab shell (Home, Projects, Settings) with startup Google Play
+/// In-App Update listener.
+class MainShellPage extends StatefulWidget {
   const MainShellPage({super.key});
+
+  @override
+  State<MainShellPage> createState() => _MainShellPageState();
+}
+
+class _MainShellPageState extends State<MainShellPage> {
+  static const List<Widget> _pages = [
+    HomePage(),
+    ProjectsPage(),
+    SettingsPage(),
+  ];
+
+  bool _promptedRestart = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final platform = sl<AppPlatformService>();
+    platform.updateReadyToInstall.addListener(_onUpdateReadyChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _runStartupUpdateCheck();
+    });
+  }
+
+  @override
+  void dispose() {
+    sl<AppPlatformService>().updateReadyToInstall.removeListener(
+      _onUpdateReadyChanged,
+    );
+    super.dispose();
+  }
+
+  Future<void> _runStartupUpdateCheck() async {
+    final platform = sl<AppPlatformService>();
+    final check = await platform.checkSilentlyOnStartup();
+    if (!mounted || check == null) return;
+    if (check.hasUpdate && check.flexibleAllowed && !check.immediateAllowed) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: const Text(
+            'A new CapBitz AI update is available on Play Store.',
+          ),
+          action: SnackBarAction(
+            label: 'Update',
+            textColor: AppColors.emeraldBright,
+            onPressed: () => platform.startFlexibleUpdate(),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _onUpdateReadyChanged() {
+    if (!mounted || _promptedRestart) return;
+    final platform = sl<AppPlatformService>();
+    if (!platform.updateReadyToInstall.value) return;
+    _promptedRestart = true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: const Text('App update downloaded and ready to install.'),
+        action: SnackBarAction(
+          label: 'Restart',
+          textColor: AppColors.emeraldBright,
+          onPressed: () => platform.completeFlexibleUpdate(),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +111,6 @@ class MainShellPage extends StatelessWidget {
           );
         }
 
-        const pages = [HomePage(), ProjectsPage(), SettingsPage()];
-
         return PopScope(
           canPop: navState.tabIndex == 0,
           onPopInvokedWithResult: (didPop, _) {
@@ -50,7 +121,7 @@ class MainShellPage extends StatelessWidget {
           child: Scaffold(
             backgroundColor: AppColors.background,
             extendBody: true,
-            body: IndexedStack(index: navState.tabIndex, children: pages),
+            body: IndexedStack(index: navState.tabIndex, children: _pages),
             bottomNavigationBar: ClipRect(
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),

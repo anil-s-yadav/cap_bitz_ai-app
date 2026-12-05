@@ -720,54 +720,6 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-            // const SizedBox(height: 6),
-            // InkWell(
-            //   onTap: () async {
-            //     final picked = await LanguagePickerSheet.show(
-            //       context,
-            //       selectedCode: langCode,
-            //     );
-            //     if (picked != null && context.mounted) {
-            //       context.read<SettingsBloc>().add(
-            //         DefaultLanguageChanged(picked),
-            //       );
-            //     }
-            //   },
-            //   borderRadius: BorderRadius.circular(12),
-            //   child: Container(
-            //     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            //     decoration: BoxDecoration(
-            //       color: AppColors.emerald.withValues(alpha: 0.14),
-            //       borderRadius: BorderRadius.circular(12),
-            //       border: Border.all(
-            //         color: AppColors.emeraldBright.withValues(alpha: 0.36),
-            //       ),
-            //     ),
-            //     child: Row(
-            //       mainAxisSize: MainAxisSize.min,
-            //       children: [
-            //         const Icon(
-            //           Icons.subtitles_outlined,
-            //           size: 13,
-            //           color: AppColors.emeraldBright,
-            //         ),
-            //         const SizedBox(width: 5),
-            //         Flexible(
-            //           child: Text(
-            //             '${lang.name} Subtitles • App stays English',
-            //             maxLines: 1,
-            //             overflow: TextOverflow.ellipsis,
-            //             style: const TextStyle(
-            //               fontSize: 10.5,
-            //               fontWeight: FontWeight.w700,
-            //               color: AppColors.emeraldBright,
-            //             ),
-            //           ),
-            //         ),
-            //       ],
-            //     ),
-            //   ),
-            // ),
             const SizedBox(height: 12),
             SizedBox(
               height: 164,

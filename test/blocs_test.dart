@@ -1,8 +1,4 @@
 import 'package:bloc_test/bloc_test.dart';
-import 'package:cap_bitz/data/datasources/mock_seed_data.dart';
-import 'package:cap_bitz/data/repositories/mock_model_repository.dart';
-import 'package:cap_bitz/data/repositories/mock_project_repository.dart';
-import 'package:cap_bitz/data/repositories/mock_transcription_repository.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:cap_bitz/domain/entities/media_video_item.dart';
 import 'package:cap_bitz/presentation/blocs/caption_editor/caption_editor_bloc.dart';
@@ -10,6 +6,11 @@ import 'package:cap_bitz/presentation/blocs/credits/credits_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/model_manager/model_manager_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/processing/processing_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'mocks/mock_model_repository.dart';
+import 'mocks/mock_project_repository.dart';
+import 'mocks/mock_seed_data.dart';
+import 'mocks/mock_transcription_repository.dart';
 
 void main() {
   group('CaptionEditorBloc', () {

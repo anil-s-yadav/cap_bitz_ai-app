@@ -1,36 +1,226 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/supported_countries.dart';
 import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
+import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../data/datasources/app_platform_service.dart';
 import '../../domain/entities/caption_style_config.dart';
 import '../../domain/entities/whisper_language.dart';
 import '../blocs/credits/credits_bloc.dart';
 import '../blocs/model_manager/model_manager_bloc.dart';
-import '../blocs/navigation/navigation_cubit.dart';
 import '../blocs/settings/settings_bloc.dart';
-import '../widgets/active_model_pill.dart';
 import '../widgets/country_picker_sheet.dart';
 import '../widgets/language_picker_sheet.dart';
-import '../widgets/notifications_sheet.dart';
 import '../widgets/premium_sheet.dart';
 import '../widgets/tokens_usage_sheet.dart';
-import '../widgets/top_bar_right_actions.dart';
 import 'model_manager_page.dart';
 
 /// Studio-themed Settings hub matching CapBitz's cinema dark glass palette,
-/// featuring a glowing Pro banner, visual token rate breakdown, and categorized controls.
-class SettingsPage extends StatelessWidget {
+/// featuring a glowing Pro banner, visual token rate breakdown, in-app updates,
+/// and legal/community controls.
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  String _versionLabel = 'v1.0.0';
+  bool _checkingUpdate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppInfo();
+  }
+
+  Future<void> _loadAppInfo() async {
+    if (!sl.isRegistered<AppPlatformService>()) return;
+    final info = await sl<AppPlatformService>().getAppInfo();
+    if (!mounted) return;
+    setState(() => _versionLabel = info.displayVersion);
+  }
 
   void _openModelManager(BuildContext context) {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()));
+  }
+
+  void _showNotice(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openExternalLink(
+    BuildContext context, {
+    required String label,
+    required String url,
+  }) async {
+    final opened = sl.isRegistered<AppPlatformService>()
+        ? await sl<AppPlatformService>().openExternalUrl(url)
+        : false;
+    if (!context.mounted || opened) return;
+
+    await Clipboard.setData(ClipboardData(text: url));
+    if (!context.mounted) return;
+    _showNotice(context, '$label link copied: $url');
+  }
+
+  Future<void> _rateUs(BuildContext context) async {
+    final opened = sl.isRegistered<AppPlatformService>()
+        ? await sl<AppPlatformService>().openPlayStoreListing()
+        : false;
+    if (!context.mounted || opened) return;
+    _showNotice(
+      context,
+      'Open Google Play Store to rate ${AppConstants.playStoreTitle}',
+    );
+  }
+
+  Future<void> _shareApp(BuildContext context) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+              'Create auto AI video captions in Hindi, Hinglish & 99 languages with ${AppConstants.playStoreTitle}: ${AppConstants.playStoreUrl}',
+          subject: AppConstants.playStoreTitle,
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      await Clipboard.setData(
+        const ClipboardData(text: AppConstants.playStoreUrl),
+      );
+      if (!context.mounted) return;
+      _showNotice(context, 'App link copied to clipboard');
+    }
+  }
+
+  Future<void> _checkForUpdates(BuildContext context) async {
+    if (_checkingUpdate || !sl.isRegistered<AppPlatformService>()) return;
+    setState(() => _checkingUpdate = true);
+    final platform = sl<AppPlatformService>();
+    final check = await platform.checkForAppUpdate();
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+    if (!context.mounted) return;
+
+    if (check.isDownloaded) {
+      final completed = await platform.completeFlexibleUpdate();
+      if (!context.mounted || completed) return;
+      _showNotice(
+        context,
+        'Restart CapBitz AI to finish installing the update.',
+      );
+      return;
+    }
+
+    if (check.hasUpdate) {
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.bottomSheet,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (sheetCtx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SheetHandle(),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.emerald.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.system_update_rounded,
+                        color: AppColors.emeraldBright,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'New App Update Available',
+                            style: AppTextStyles.sheetTitle,
+                          ),
+                          Text(
+                            check.availableVersionCode != null
+                                ? 'Play Store build ${check.availableVersionCode} is ready'
+                                : 'Download improvements and stability fixes',
+                            style: AppTextStyles.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (check.flexibleAllowed)
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      platform.startFlexibleUpdate();
+                    },
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: const Text('Download in Background'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.emerald,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                if (check.immediateAllowed) ...[
+                  if (check.flexibleAllowed) const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      platform.startImmediateUpdate();
+                    },
+                    icon: const Icon(Icons.flash_on_rounded, size: 18),
+                    label: const Text('Update Now'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    _showNotice(context, 'CapBitz AI is up to date ($_versionLabel)');
   }
 
   @override
@@ -79,26 +269,8 @@ class SettingsPage extends StatelessWidget {
                       ),
                       SafeArea(
                         child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Flexible(
-                                  child: ActiveModelPill(
-                                    onTap: () => _openModelManager(context),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                TopBarRightActions(
-                                  onNotificationsTap: () =>
-                                      NotificationsSheet.show(context),
-                                  onPremiumTap: () =>
-                                      PremiumSheet.show(context),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
                             _buildStudioHeader(context, creditsState),
                             const SizedBox(height: 16),
                             _buildProBannerCard(context, creditsState),
@@ -212,15 +384,97 @@ class SettingsPage extends StatelessWidget {
                                   trailingText: '6 Noto Fonts',
                                   onTap: () => _showIndicFontsDialog(context),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            const _SectionLabel(title: 'UPDATES & COMMUNITY'),
+                            const SizedBox(height: 8),
+                            _SettingsGroupCard(
+                              items: [
                                 _SettingsRowData(
-                                  icon: Icons.rocket_launch_outlined,
-                                  accentColor: AppColors.redBright,
-                                  title: 'Preview First-Launch Setup',
+                                  icon: Icons.system_update_rounded,
+                                  accentColor: AppColors.emeraldBright,
+                                  title: 'Check for Updates',
+                                  subtitle: _checkingUpdate
+                                      ? 'Checking Google Play Store...'
+                                      : 'Play In-App Updates ($_versionLabel)',
+                                  trailingBadge:
+                                      sl.isRegistered<AppPlatformService>() &&
+                                          sl<AppPlatformService>()
+                                              .updateReadyToInstall
+                                              .value
+                                      ? 'Restart'
+                                      : _versionLabel,
+                                  onTap: () => _checkForUpdates(context),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.star_rate_rounded,
+                                  accentColor: AppColors.goldBright,
+                                  title: 'Rate Us',
+                                  subtitle: 'Support CapBitz AI on Google Play',
+                                  onTap: () => _rateUs(context),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.share_rounded,
+                                  accentColor: const Color(0xFF5EC2FF),
+                                  title: 'Share CapBitz AI',
+                                  subtitle: 'Invite creators & friends',
+                                  onTap: () => _shareApp(context),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            const _SectionLabel(title: 'LEGAL & SUPPORT'),
+                            const SizedBox(height: 8),
+                            _SettingsGroupCard(
+                              items: [
+                                _SettingsRowData(
+                                  icon: Icons.privacy_tip_outlined,
+                                  accentColor: AppColors.emeraldBright,
+                                  title: 'Privacy Policy',
                                   subtitle:
-                                      'Re-open country & subtitle language selector',
-                                  onTap: () => context
-                                      .read<NavigationCubit>()
-                                      .showCountryLanguageSetup(true),
+                                      'How CapBitz AI handles media & data',
+                                  onTap: () => _openExternalLink(
+                                    context,
+                                    label: 'Privacy Policy',
+                                    url: AppConstants.privacyPolicyUrl,
+                                  ),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.description_outlined,
+                                  accentColor: AppColors.textSecondary,
+                                  title: 'Terms & Conditions',
+                                  subtitle:
+                                      'Usage terms, tokens & subscriptions',
+                                  onTap: () => _openExternalLink(
+                                    context,
+                                    label: 'Terms & Conditions',
+                                    url: AppConstants.termsConditionsUrl,
+                                  ),
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.mail_outline_rounded,
+                                  accentColor: AppColors.redBright,
+                                  title: 'Send Feedback & Support',
+                                  subtitle: AppConstants.supportEmail,
+                                  onTap: () async {
+                                    final opened =
+                                        sl.isRegistered<AppPlatformService>()
+                                        ? await sl<AppPlatformService>()
+                                              .sendFeedbackEmail()
+                                        : false;
+                                    if (!context.mounted || opened) return;
+                                    await Clipboard.setData(
+                                      const ClipboardData(
+                                        text: AppConstants.supportEmail,
+                                      ),
+                                    );
+                                    if (!context.mounted) return;
+                                    _showNotice(
+                                      context,
+                                      'Support email copied: ${AppConstants.supportEmail}',
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -240,12 +494,9 @@ class SettingsPage extends StatelessWidget {
                                     context.read<SettingsBloc>().add(
                                       const ClearCacheRequested(),
                                     );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Cleared temporary WAV and render cache',
-                                        ),
-                                      ),
+                                    _showNotice(
+                                      context,
+                                      'Cleared temporary WAV and render cache',
                                     );
                                   },
                                 ),
@@ -253,7 +504,7 @@ class SettingsPage extends StatelessWidget {
                                   icon: Icons.info_outline_rounded,
                                   accentColor: AppColors.textSecondary,
                                   title: 'About CapBitz AI',
-                                  trailingText: 'v1.0.0',
+                                  trailingText: _versionLabel,
                                   onTap: () => _showAboutDialog(context),
                                 ),
                               ],
@@ -506,125 +757,72 @@ class SettingsPage extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.gold.withValues(alpha: 0.36)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.toll_rounded,
-                    size: 19,
-                    color: AppColors.goldBright,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        creditsState.isProSubscribed
-                            ? 'Unlimited Tokens (Pro Active)'
-                            : '${creditsState.credits} Tokens Remaining',
-                        style: AppTextStyles.rowTitle.copyWith(
-                          color: AppColors.goldBright,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '+${creditsState.dailyDepositAmount} added daily • Earn +${TokenCostPolicy.watchAdRewardTokens} by watching an ad',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.emerald.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Text(
-                        'Details',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.emeraldBright,
-                        ),
-                      ),
-                      SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: AppColors.emeraldBright,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.toll_rounded,
+                size: 19,
+                color: AppColors.goldBright,
+              ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final tier in TokenCostPolicy.tiers)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.borderSubtle),
-                    ),
-                    child: RichText(
-                      text: TextSpan(
-                        style: const TextStyle(fontSize: 11),
-                        children: [
-                          TextSpan(
-                            text: '${tier.label}: ',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          TextSpan(
-                            text: '${tier.tokens}',
-                            style: const TextStyle(
-                              color: AppColors.goldBright,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    creditsState.isProSubscribed
+                        ? 'Unlimited Tokens (Pro Active)'
+                        : '${creditsState.credits} Tokens Remaining',
+                    style: AppTextStyles.rowTitle.copyWith(
+                      color: AppColors.goldBright,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-              ],
+                  const SizedBox(height: 1),
+                  Text(
+                    '+${creditsState.dailyDepositAmount} added daily • Earn +${TokenCostPolicy.watchAdRewardTokens} by watching an ad',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Same duration rates apply when regenerating captions.',
-              style: AppTextStyles.caption.copyWith(fontSize: 11),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.emerald.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text(
+                    'Details',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.emeraldBright,
+                    ),
+                  ),
+                  SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: AppColors.emeraldBright,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

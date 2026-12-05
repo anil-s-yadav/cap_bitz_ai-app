@@ -105,18 +105,6 @@ class NotificationsSheet extends StatelessWidget {
                               ],
                             ),
                           ),
-                          TextButton(
-                            onPressed: () => context.read<CreditsBloc>().add(
-                              const ClaimDailyDepositRequested(),
-                            ),
-                            child: const Text(
-                              '+10 Demo',
-                              style: TextStyle(
-                                color: AppColors.emeraldBright,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),

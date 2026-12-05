@@ -10,7 +10,6 @@ import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/caption_style_config.dart';
 import '../../domain/repositories/project_repository.dart';
 import '../datasources/media_probe_service.dart';
-import '../datasources/mock_seed_data.dart';
 
 /// SQLite-backed repository storing user caption projects and imported local videos.
 class SqfliteProjectRepository implements ProjectRepository {
@@ -66,12 +65,18 @@ class SqfliteProjectRepository implements ProjectRepository {
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
-          // Remove previously pre-seeded demo projects while keeping user work intact.
-          for (final seed in MockSeedData.initialProjects()) {
+          // Remove legacy pre-seeded sample projects while keeping user work intact.
+          const legacySeedPaths = {
+            'proj_1': '/storage/emulated/0/Movies/11000_volts_reel.mp4',
+            'proj_2': '/storage/emulated/0/DCIM/Camera/creator_hook.mp4',
+            'proj_3': '/storage/emulated/0/DCIM/Camera/mumbai_vlog.mp4',
+            'proj_4': '/storage/emulated/0/Movies/studio_tour.mp4',
+          };
+          for (final entry in legacySeedPaths.entries) {
             await db.delete(
               'projects',
               where: 'id = ? AND video_path = ?',
-              whereArgs: [seed.id, seed.videoPath],
+              whereArgs: [entry.key, entry.value],
             );
           }
         }

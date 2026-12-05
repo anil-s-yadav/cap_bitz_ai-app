@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:cap_bitz/core/constants/app_constants.dart';
 import 'package:cap_bitz/core/constants/token_cost_policy.dart';
 import 'package:cap_bitz/core/constants/whisper_languages.dart';
 import 'package:cap_bitz/core/utils/cue_segmenter.dart';
+import 'package:cap_bitz/data/datasources/app_platform_service.dart';
 import 'package:cap_bitz/data/datasources/app_preferences.dart';
 import 'package:cap_bitz/data/datasources/caption_templates_catalog.dart';
 import 'package:cap_bitz/data/datasources/device_storage_service.dart';
@@ -11,6 +13,7 @@ import 'package:cap_bitz/data/repositories/local_model_repository.dart';
 import 'package:cap_bitz/data/repositories/local_transcription_repository.dart';
 import 'package:cap_bitz/domain/entities/ai_model_info.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -381,5 +384,85 @@ void main() {
         'Over 1 hour',
       );
     });
+  });
+
+  group('AppPlatformService', () {
+    const channel = MethodChannel('com.example.cap_bitz/app_services');
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test(
+      'parses Play In-App Update states and launches store/legal URLs',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final invokedCalls = <String>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              invokedCalls.add(call.method);
+              return switch (call.method) {
+                'getAppInfo' => {
+                  'packageName': AppConstants.androidPackageId,
+                  'versionName': '1.2.0',
+                  'versionCode': 12,
+                },
+                'checkForAppUpdate' => {
+                  'status': 'ok',
+                  'updateAvailability': 2,
+                  'immediateAllowed': true,
+                  'flexibleAllowed': true,
+                  'availableVersionCode': 15,
+                  'installStatus': 0,
+                  'clientVersionStalenessDays': 4,
+                  'updatePriority': 3,
+                },
+                'startFlexibleUpdate' => 'downloaded',
+                'completeFlexibleUpdate' => true,
+                'openExternalUrl' => true,
+                'openPlayStoreListing' => true,
+                _ => null,
+              };
+            });
+
+        final service = AppPlatformService();
+        addTearDown(service.dispose);
+
+        final info = await service.getAppInfo();
+        expect(info.displayVersion, 'v1.2.0');
+        expect(info.versionCode, 12);
+
+        final check = await service.checkForAppUpdate();
+        expect(check.hasUpdate, isTrue);
+        expect(check.flexibleAllowed, isTrue);
+        expect(check.availableVersionCode, 15);
+
+        final dl = await service.startFlexibleUpdate();
+        expect(dl, 'downloaded');
+        expect(service.updateReadyToInstall.value, isTrue);
+
+        final completed = await service.completeFlexibleUpdate();
+        expect(completed, isTrue);
+        expect(service.updateReadyToInstall.value, isFalse);
+
+        expect(
+          await service.openExternalUrl(AppConstants.privacyPolicyUrl),
+          isTrue,
+        );
+        expect(await service.openPlayStoreListing(), isTrue);
+        expect(
+          invokedCalls,
+          containsAll([
+            'getAppInfo',
+            'checkForAppUpdate',
+            'startFlexibleUpdate',
+            'completeFlexibleUpdate',
+            'openExternalUrl',
+            'openPlayStoreListing',
+          ]),
+        );
+      },
+    );
   });
 }

@@ -1,61 +1,25 @@
-import '../../domain/entities/ai_model_info.dart';
-import '../../domain/entities/caption_cue.dart';
-import '../../domain/entities/caption_project.dart';
-import '../../domain/entities/caption_style_config.dart';
+import 'package:cap_bitz/data/datasources/whisper_model_catalog.dart';
+import 'package:cap_bitz/domain/entities/ai_model_info.dart';
+import 'package:cap_bitz/domain/entities/caption_cue.dart';
+import 'package:cap_bitz/domain/entities/caption_project.dart';
+import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 
-/// Rich mock seed data tailored for UI verification across all CapBitz screens.
+/// Test-only seed fixtures for unit, BLoC, and widget verification.
 abstract final class MockSeedData {
-  static List<AiModelInfo> initialModels() => const [
-    AiModelInfo(
-      id: 'tiny-q5_0',
-      fileName: 'ggml-tiny-q5_0.bin',
-      title: 'Tiny Q5 (Ultra-Light)',
-      subtitle: 'Fastest lightweight engine for quick reels & low-RAM phones.',
-      badgeLabel: 'LIGHT',
-      sizeMb: 32.0,
-      recommendedForIndic: false,
-      isPaidPro: false,
-    ),
-    AiModelInfo(
-      id: 'base-q5_0',
-      fileName: 'ggml-base-q5_0.bin',
-      title: 'Base Q5 (Standard)',
-      subtitle:
-          'Balanced speed & accuracy for English and everyday global reels.',
-      badgeLabel: 'NORMAL',
-      sizeMb: 60.0,
-      recommendedForIndic: false,
-      isPaidPro: false,
-      status: AiModelDownloadStatus.downloaded,
-      progress: 1.0,
-      downloadedMb: 60.0,
-      localPath: '/local/models/ggml-base-q5_0.bin',
-    ),
-    AiModelInfo(
-      id: 'small-q5_0',
-      fileName: 'ggml-small-q5_0.bin',
-      title: 'Small Q5 (Hindi & Indic Pro)',
-      subtitle:
-          'Pro accuracy for Hindi, Marathi, Tamil, Telugu, Bengali & accents.',
-      badgeLabel: 'PRO',
-      sizeMb: 190.0,
-      recommendedForIndic: true,
-      isPaidPro: true,
-      priceLabel: '₹149 / mo or Pro',
-    ),
-    AiModelInfo(
-      id: 'medium-q5_0',
-      fileName: 'ggml-medium-q5_0.bin',
-      title: 'Studio Medium Q5 (Ultra Pro)',
-      subtitle:
-          'Studio-grade precision for noisy backgrounds, podcasts & mixed Hinglish.',
-      badgeLabel: 'PRO+',
-      sizeMb: 515.0,
-      recommendedForIndic: true,
-      isPaidPro: true,
-      priceLabel: '₹249 / mo or Pro',
-    ),
-  ];
+  static List<AiModelInfo> initialModels() {
+    return [
+      for (final model in WhisperModelCatalog.catalogModels())
+        if (model.id == 'base-q5_0')
+          model.copyWith(
+            status: AiModelDownloadStatus.downloaded,
+            progress: 1.0,
+            downloadedMb: model.sizeMb,
+            localPath: '/local/models/${model.fileName}',
+          )
+        else
+          model,
+    ];
+  }
 
   static List<MediaVideoItem> galleryVideos() => const [
     MediaVideoItem(
@@ -110,7 +74,7 @@ abstract final class MockSeedData {
     ),
     MediaVideoItem(
       id: 'vid_6',
-      title: 'Quick Masala Chai Recipe',
+      title: 'Quick Masala Chai Reel',
       filePath: '/storage/emulated/0/Movies/chai_reel.mp4',
       durationMs: 38000,
       width: 1080,

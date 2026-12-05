@@ -16,10 +16,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/test_di.dart';
+
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    await configureDependencies(useMocks: true);
+    await configureTestDependencies();
   });
 
   testWidgets(
@@ -152,6 +154,14 @@ void main() {
       expect(find.text('PRO'), findsOneWidget);
       expect(find.text('Upgrade'), findsOneWidget);
       expect(find.text('25 Tokens Remaining'), findsOneWidget);
+      final settingsScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .last;
+      await tester.drag(settingsScrollable, const Offset(0, -180));
+      await tester.pumpAndSettle();
       expect(find.text('Tokens & Usage Guide'), findsOneWidget);
       await tester.tap(find.text('Tokens & Usage Guide'));
       await tester.pumpAndSettle();
@@ -159,24 +169,47 @@ void main() {
       expect(find.text('Buy Premium • Unlimited'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Country & Region'),
+        200,
+        scrollable: settingsScrollable,
+      );
       expect(find.text('Country & Region'), findsOneWidget);
       expect(find.text('🇺🇸 United States'), findsOneWidget);
       await tester.scrollUntilVisible(
+        find.text('Check for Updates'),
+        200,
+        scrollable: settingsScrollable,
+      );
+      expect(find.text('Check for Updates'), findsOneWidget);
+      expect(find.text('Rate Us'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Privacy Policy'),
+        200,
+        scrollable: settingsScrollable,
+      );
+      expect(find.text('Privacy Policy'), findsOneWidget);
+      expect(find.text('Terms & Conditions'), findsOneWidget);
+      await tester.scrollUntilVisible(
         find.text('Clear Cache'),
         200,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .last,
+        scrollable: settingsScrollable,
       );
+      await tester.drag(settingsScrollable, const Offset(0, -140));
+      await tester.pumpAndSettle();
       expect(find.text('Clear Cache'), findsOneWidget);
       expect(find.text('11.30 MB'), findsOneWidget);
 
       await tester.tap(find.text('Clear Cache'));
       await tester.pumpAndSettle();
       expect(find.text('0.00 MB'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Check for Updates'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check for Updates'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('up to date'), findsOneWidget);
 
       // System back from Settings tab returns to Home tab instead of exiting app
       final NavigatorState navigator = tester.state(find.byType(Navigator));
@@ -318,7 +351,7 @@ void main() {
       expect(find.text('🔥 Recent Projects'), findsOneWidget);
 
       // Simulate full app restart by re-initializing DI & pumping fresh CapBitzApp
-      await configureDependencies(useMocks: true);
+      await configureTestDependencies();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const CapBitzApp());
       await tester.pumpAndSettle();

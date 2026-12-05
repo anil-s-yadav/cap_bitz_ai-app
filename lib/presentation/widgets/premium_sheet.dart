@@ -429,21 +429,6 @@ class _PremiumSheetState extends State<PremiumSheet> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          TextButton(
-                            onPressed: () => context.read<CreditsBloc>().add(
-                              const ToggleTrialSimulationRequested(),
-                            ),
-                            child: Text(
-                              state.hasTrialAccess
-                                  ? 'Preview Post-Trial (After 1 Month) State'
-                                  : 'Restore 30-Day Free Trial Preview',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),

@@ -1,7 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../data/datasources/app_preferences.dart';
 import '../../../data/datasources/device_storage_service.dart';
 import '../../../domain/entities/caption_style_config.dart';
@@ -60,7 +59,7 @@ class SettingsState extends Equatable {
     this.defaultLanguageCode = 'auto',
     this.defaultDensity = CaptionDensity.shortFormReels,
     this.defaultResolution = ExportResolution.p1080,
-    this.cacheSizeMb = AppConstants.mockInitialCacheMb,
+    this.cacheSizeMb = 0.0,
   });
 
   final String countryCode;
@@ -99,6 +98,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   SettingsBloc({
     AppPreferences? preferences,
     DeviceStorageService? storageService,
+    double initialCacheMb = 0.0,
   }) : _preferences = preferences,
        _storageService = storageService,
        super(
@@ -109,9 +109,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
                preferences?.defaultDensity ?? CaptionDensity.shortFormReels,
            defaultResolution:
                preferences?.defaultResolution ?? ExportResolution.p1080,
-           cacheSizeMb: storageService != null
-               ? 0.0
-               : AppConstants.mockInitialCacheMb,
+           cacheSizeMb: storageService != null ? 0.0 : initialCacheMb,
          ),
        ) {
     on<DefaultCountryChanged>((e, emit) async {

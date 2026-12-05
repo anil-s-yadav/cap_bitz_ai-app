@@ -1,6 +1,6 @@
-import '../../domain/entities/caption_project.dart';
-import '../../domain/entities/whisper_language.dart';
-import '../../domain/repositories/export_repository.dart';
+import 'package:cap_bitz/domain/entities/caption_project.dart';
+import 'package:cap_bitz/domain/entities/whisper_language.dart';
+import 'package:cap_bitz/domain/repositories/export_repository.dart';
 
 class MockExportRepository implements ExportRepository {
   bool _cancelled = false;

@@ -8,7 +8,6 @@ import '../../domain/entities/ai_model_info.dart';
 import '../../domain/repositories/model_repository.dart';
 import '../datasources/app_preferences.dart';
 import '../datasources/device_storage_service.dart';
-import '../datasources/mock_seed_data.dart';
 import '../datasources/whisper_model_catalog.dart';
 
 /// Manages real Whisper GGML model `.bin` downloads, disk verification,
@@ -48,23 +47,23 @@ class LocalModelRepository implements ModelRepository {
   @override
   Future<List<AiModelInfo>> getModels() async {
     final modelsDir = await _storageService.getModelsDirectory();
-    final seeds = MockSeedData.initialModels();
+    final catalog = WhisperModelCatalog.catalogModels();
     final resolved = <AiModelInfo>[];
 
-    for (final seed in seeds) {
-      final active = _activeDownloads[seed.id];
+    for (final entry in catalog) {
+      final active = _activeDownloads[entry.id];
       if (active != null) {
         resolved.add(active);
         continue;
       }
 
-      final spec = WhisperModelCatalog.byId(seed.id);
+      final spec = WhisperModelCatalog.byId(entry.id);
       if (spec != null) {
         final binFile = File(p.join(modelsDir.path, spec.filename));
         if (await _isValidModelFile(binFile, spec.minValidBytes)) {
           final sizeBytes = await binFile.length();
           resolved.add(
-            seed.copyWith(
+            entry.copyWith(
               status: AiModelDownloadStatus.downloaded,
               progress: 1.0,
               downloadedMb: sizeBytes / (1000 * 1000),
@@ -76,9 +75,9 @@ class LocalModelRepository implements ModelRepository {
         }
       }
 
-      final failedMessage = _failedErrors[seed.id];
+      final failedMessage = _failedErrors[entry.id];
       resolved.add(
-        seed.copyWith(
+        entry.copyWith(
           status: failedMessage != null
               ? AiModelDownloadStatus.failed
               : AiModelDownloadStatus.notDownloaded,
@@ -126,9 +125,9 @@ class LocalModelRepository implements ModelRepository {
   Stream<AiModelInfo> downloadModel(String modelId) {
     final controller = StreamController<AiModelInfo>();
     () async {
-      final seeds = MockSeedData.initialModels();
+      final catalog = WhisperModelCatalog.catalogModels();
       AiModelInfo? base;
-      for (final m in seeds) {
+      for (final m in catalog) {
         if (m.id == modelId) {
           base = m;
           break;

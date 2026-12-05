@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 
+import '../../data/datasources/app_platform_service.dart';
 import '../../data/datasources/app_preferences.dart';
 import '../../data/datasources/device_storage_service.dart';
 import '../../data/datasources/media_probe_service.dart';
@@ -8,10 +9,6 @@ import '../../data/repositories/ffmpeg_export_repository.dart';
 import '../../data/repositories/local_model_repository.dart';
 import '../../data/repositories/local_transcription_repository.dart';
 import '../../data/repositories/media_picker_service.dart';
-import '../../data/repositories/mock_export_repository.dart';
-import '../../data/repositories/mock_model_repository.dart';
-import '../../data/repositories/mock_project_repository.dart';
-import '../../data/repositories/mock_transcription_repository.dart';
 import '../../data/repositories/sqflite_project_repository.dart';
 import '../../domain/repositories/export_repository.dart';
 import '../../domain/repositories/model_repository.dart';
@@ -29,9 +26,18 @@ import '../../presentation/blocs/settings/settings_bloc.dart';
 
 final sl = GetIt.instance;
 
-/// Configures Clean Architecture dependencies.
-/// Set [useMocks] to `true` in unit/widget tests to bypass native plugins and network I/O.
-Future<void> configureDependencies({bool useMocks = false}) async {
+/// Configures production Clean Architecture dependencies.
+/// Optional override parameters allow isolated unit/widget testing without
+/// bundling mock implementations in `lib/`.
+Future<void> configureDependencies({
+  ModelRepository? modelRepositoryOverride,
+  ProjectRepository? projectRepositoryOverride,
+  TranscriptionRepository? transcriptionRepositoryOverride,
+  ExportRepository? exportRepositoryOverride,
+  AppPlatformService? platformServiceOverride,
+  bool skipNativeServices = false,
+  double initialCacheMbOverride = 0.0,
+}) async {
   if (sl.isRegistered<AppPreferences>()) {
     await sl.reset();
   }
@@ -39,13 +45,18 @@ Future<void> configureDependencies({bool useMocks = false}) async {
   final prefs = await AppPreferences.create();
   sl.registerSingleton<AppPreferences>(prefs);
 
-  if (useMocks) {
-    sl.registerLazySingleton<ModelRepository>(() => MockModelRepository());
-    sl.registerLazySingleton<ProjectRepository>(() => MockProjectRepository());
-    sl.registerLazySingleton<TranscriptionRepository>(
-      () => MockTranscriptionRepository(),
+  final platformService = platformServiceOverride ?? AppPlatformService();
+  sl.registerSingleton<AppPlatformService>(platformService);
+
+  if (skipNativeServices) {
+    sl.registerLazySingleton<ModelRepository>(() => modelRepositoryOverride!);
+    sl.registerLazySingleton<ProjectRepository>(
+      () => projectRepositoryOverride!,
     );
-    sl.registerLazySingleton<ExportRepository>(() => MockExportRepository());
+    sl.registerLazySingleton<TranscriptionRepository>(
+      () => transcriptionRepositoryOverride!,
+    );
+    sl.registerLazySingleton<ExportRepository>(() => exportRepositoryOverride!);
   } else {
     final storageService = DeviceStorageService();
     final fontService = NotoFontService();
@@ -64,21 +75,29 @@ Future<void> configureDependencies({bool useMocks = false}) async {
     sl.registerSingleton<LocalModelRepository>(localModelRepo);
     sl.registerSingleton<SqfliteProjectRepository>(sqfliteProjectRepo);
 
-    sl.registerSingleton<ModelRepository>(localModelRepo);
-    sl.registerSingleton<ProjectRepository>(sqfliteProjectRepo);
+    sl.registerSingleton<ModelRepository>(
+      modelRepositoryOverride ?? localModelRepo,
+    );
+    sl.registerSingleton<ProjectRepository>(
+      projectRepositoryOverride ?? sqfliteProjectRepo,
+    );
     sl.registerLazySingleton<TranscriptionRepository>(
-      () => LocalTranscriptionRepository(
-        modelRepository: localModelRepo,
-        storageService: storageService,
-        mediaProbeService: probeService,
-      ),
+      () =>
+          transcriptionRepositoryOverride ??
+          LocalTranscriptionRepository(
+            modelRepository: localModelRepo,
+            storageService: storageService,
+            mediaProbeService: probeService,
+          ),
     );
     sl.registerLazySingleton<ExportRepository>(
-      () => FfmpegExportRepository(
-        fontService: fontService,
-        storageService: storageService,
-        mediaProbeService: probeService,
-      ),
+      () =>
+          exportRepositoryOverride ??
+          FfmpegExportRepository(
+            fontService: fontService,
+            storageService: storageService,
+            mediaProbeService: probeService,
+          ),
     );
     sl.registerLazySingleton<MediaPickerService>(
       () =>
@@ -102,7 +121,8 @@ Future<void> configureDependencies({bool useMocks = false}) async {
   sl.registerLazySingleton<SettingsBloc>(
     () => SettingsBloc(
       preferences: sl<AppPreferences>(),
-      storageService: useMocks ? null : sl<DeviceStorageService>(),
+      storageService: skipNativeServices ? null : sl<DeviceStorageService>(),
+      initialCacheMb: initialCacheMbOverride,
     ),
   );
   sl.registerLazySingleton<CreditsBloc>(() => CreditsBloc());

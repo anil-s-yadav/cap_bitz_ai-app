@@ -1,9 +1,10 @@
-import '../../domain/entities/caption_cue.dart';
-import '../../domain/entities/caption_style_config.dart';
-import '../../domain/entities/media_video_item.dart';
-import '../../domain/entities/whisper_language.dart';
-import '../../domain/repositories/transcription_repository.dart';
-import '../datasources/mock_seed_data.dart';
+import 'package:cap_bitz/domain/entities/caption_cue.dart';
+import 'package:cap_bitz/domain/entities/caption_style_config.dart';
+import 'package:cap_bitz/domain/entities/media_video_item.dart';
+import 'package:cap_bitz/domain/entities/whisper_language.dart';
+import 'package:cap_bitz/domain/repositories/transcription_repository.dart';
+
+import 'mock_seed_data.dart';
 
 class MockTranscriptionRepository implements TranscriptionRepository {
   bool _cancelled = false;
@@ -29,7 +30,6 @@ class MockTranscriptionRepository implements TranscriptionRepository {
       );
     }
 
-    // Step 1: Audio Extraction (FFmpeg 16kHz mono PCM WAV)
     for (var i = 1; i <= 5; i++) {
       if (_cancelled) return;
       yield ProcessingProgressUpdate(
@@ -40,7 +40,6 @@ class MockTranscriptionRepository implements TranscriptionRepository {
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
 
-    // Step 2: Local Transcription (whisper_ggml with maxContext: 0)
     for (var i = 1; i <= 12; i++) {
       if (_cancelled) return;
       final pct = (i / 12 * 100).round();
@@ -52,7 +51,6 @@ class MockTranscriptionRepository implements TranscriptionRepository {
       await Future<void>.delayed(const Duration(milliseconds: 130));
     }
 
-    // Step 3: Word/Chunk Segmentation
     for (var i = 1; i <= 3; i++) {
       if (_cancelled) return;
       yield ProcessingProgressUpdate(

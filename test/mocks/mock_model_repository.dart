@@ -1,13 +1,15 @@
 import 'dart:async';
 
-import '../../core/constants/app_constants.dart';
-import '../../domain/entities/ai_model_info.dart';
-import '../../domain/repositories/model_repository.dart';
-import '../datasources/mock_seed_data.dart';
+import 'package:cap_bitz/domain/entities/ai_model_info.dart';
+import 'package:cap_bitz/domain/repositories/model_repository.dart';
+
+import 'mock_seed_data.dart';
 
 class MockModelRepository implements ModelRepository {
   MockModelRepository()
     : _models = List<AiModelInfo>.from(MockSeedData.initialModels());
+
+  static const double testAvailableStorageGb = 42.8;
 
   final List<AiModelInfo> _models;
   String? _activeModelId = 'base-q5_0';
@@ -29,8 +31,7 @@ class MockModelRepository implements ModelRepository {
   }
 
   @override
-  Future<double> getAvailableStorageGb() async =>
-      AppConstants.mockAvailableStorageGb;
+  Future<double> getAvailableStorageGb() async => testAvailableStorageGb;
 
   @override
   Stream<AiModelInfo> downloadModel(String modelId) async* {
@@ -41,7 +42,7 @@ class MockModelRepository implements ModelRepository {
     }
 
     final target = _models[idx];
-    final availableBytes = AppConstants.mockAvailableStorageGb * 1024;
+    final availableBytes = testAvailableStorageGb * 1024;
     if (availableBytes < target.sizeMb * 2) {
       final failed = target.copyWith(
         status: AiModelDownloadStatus.failed,

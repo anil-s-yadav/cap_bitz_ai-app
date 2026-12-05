@@ -1,6 +1,7 @@
-import '../../domain/entities/caption_project.dart';
-import '../../domain/repositories/project_repository.dart';
-import '../datasources/mock_seed_data.dart';
+import 'package:cap_bitz/domain/entities/caption_project.dart';
+import 'package:cap_bitz/domain/repositories/project_repository.dart';
+
+import 'mock_seed_data.dart';
 
 class MockProjectRepository implements ProjectRepository {
   MockProjectRepository() : _projects = MockSeedData.initialProjects();

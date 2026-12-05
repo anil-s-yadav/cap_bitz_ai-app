@@ -49,6 +49,7 @@ class MockVideoCanvas extends StatelessWidget {
           Image.network(
             _sceneImageUrl(sceneKind),
             fit: BoxFit.cover,
+            cacheWidth: compact ? 320 : 540,
             filterQuality: FilterQuality.medium,
             frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
               if (wasSynchronouslyLoaded || frame != null) {
