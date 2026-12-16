@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1009528630600",
+    "project_id": "capbitz-4c999",
+    "storage_bucket": "capbitz-4c999.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1009528630600:android:47c99aa8f36cc16860d77d",
+        "android_client_info": {
+          "package_name": "com.example.cap_bitz"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUXZWiHsbKGfnPxnH8HcUZGuMPeNfqBKw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

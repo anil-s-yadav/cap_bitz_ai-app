@@ -10,10 +10,13 @@ import 'presentation/blocs/navigation/navigation_cubit.dart';
 import 'presentation/blocs/projects/projects_bloc.dart';
 import 'presentation/blocs/settings/settings_bloc.dart';
 import 'presentation/pages/main_shell_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await configureDependencies();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const CapBitzApp());
 }
 
