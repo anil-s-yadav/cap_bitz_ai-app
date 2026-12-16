@@ -28,7 +28,7 @@ enum ProcessingStage {
 extension ProcessingStageInfo on ProcessingStage {
   String get title => switch (this) {
     ProcessingStage.extractingAudio => 'Extracting Audio',
-    ProcessingStage.transcribingLocally => 'Transcribing with AI',
+    ProcessingStage.transcribingLocally => 'Transcribing with Bitz AI',
     ProcessingStage.preparingCaptions => 'Preparing Captions',
     ProcessingStage.completed => 'Captions Ready',
   };
@@ -36,7 +36,7 @@ extension ProcessingStageInfo on ProcessingStage {
   String get detail => switch (this) {
     ProcessingStage.extractingAudio => 'FFmpeg 16kHz mono PCM WAV extraction',
     ProcessingStage.transcribingLocally =>
-      'CapBitz AI multilingual speech recognition',
+      'Bitz AI multilingual speech recognition',
     ProcessingStage.preparingCaptions =>
       'Aligning word timestamps & safe-zone cues',
     ProcessingStage.completed => 'Opening Caption Editor...',

@@ -1,26 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../core/constants/token_cost_policy.dart';
+// Phase 1 Cloud ASR Free mode (keep Phase 2/3 & local model imports preserved):
+// import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/duration_formatter.dart';
 import '../../domain/entities/caption_style_config.dart';
-import '../blocs/credits/credits_bloc.dart';
+// import '../blocs/credits/credits_bloc.dart';
 import '../blocs/import_config/import_config_bloc.dart';
-import '../blocs/model_manager/model_manager_bloc.dart';
+// import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
-import '../widgets/active_model_pill.dart';
+// import '../widgets/active_model_pill.dart';
 import '../widgets/checkerboard_backdrop.dart';
 import '../widgets/language_picker_sheet.dart';
-import '../widgets/notifications_sheet.dart';
-import '../widgets/premium_sheet.dart';
+// import '../widgets/notifications_sheet.dart';
+// import '../widgets/premium_sheet.dart';
 import '../widgets/real_video_preview.dart';
-import '../widgets/tokens_usage_sheet.dart';
-import '../widgets/top_bar_right_actions.dart';
-import 'model_manager_page.dart';
+// import '../widgets/tokens_usage_sheet.dart';
+// import '../widgets/top_bar_right_actions.dart';
+// import 'model_manager_page.dart';
 import 'processing_page.dart';
 
 /// Video preview + AI Captions configuration bottom sheet matching Screenshot 6.
@@ -47,429 +48,206 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
           }
           final lang = WhisperLanguages.byCode(configState.languageCode);
 
-          return BlocBuilder<ModelManagerBloc, ModelManagerState>(
-            builder: (context, modelState) {
-              final activeModel = modelState.activeModel;
-
-              return SafeArea(
-                child: Column(
-                  children: [
-                    _buildTopBar(context),
-                    Expanded(
-                      flex: 5,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const CheckerboardBackdrop(),
-                          AspectRatio(
-                            aspectRatio: video.isPortrait ? 9 / 16 : 16 / 9,
-                            child: GestureDetector(
-                              onTap: () => setState(
-                                () => _previewPlaying = !_previewPlaying,
+          return SafeArea(
+            child: Column(
+              children: [
+                _buildTopBar(context),
+                Expanded(
+                  flex: 5,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      const CheckerboardBackdrop(),
+                      AspectRatio(
+                        aspectRatio: video.isPortrait ? 9 / 16 : 16 / 9,
+                        child: GestureDetector(
+                          onTap: () => setState(
+                            () => _previewPlaying = !_previewPlaying,
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              RealVideoPreview(
+                                videoPath: video.filePath,
+                                sceneKind: video.sceneKind,
+                                thumbnailPath: video.thumbnailPath,
+                                isPlaying: _previewPlaying,
                               ),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  RealVideoPreview(
-                                    videoPath: video.filePath,
-                                    sceneKind: video.sceneKind,
-                                    thumbnailPath: video.thumbnailPath,
-                                    isPlaying: _previewPlaying,
+                              Center(
+                                child: Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.45),
+                                    shape: BoxShape.circle,
                                   ),
-                                  Center(
-                                    child: Container(
-                                      width: 52,
-                                      height: 52,
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.45,
-                                        ),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        _previewPlaying
-                                            ? Icons.pause_rounded
-                                            : Icons.play_arrow_rounded,
-                                        color: Colors.white,
-                                        size: 32,
-                                      ),
+                                  child: Icon(
+                                    _previewPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 32,
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 10,
+                                bottom: 10,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${DurationFormatter.formatMmSs(video.durationMs)} • ${video.resolutionLabel}',
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: Colors.white,
                                     ),
                                   ),
-                                  Positioned(
-                                    left: 10,
-                                    bottom: 10,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.65,
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        '${DurationFormatter.formatMmSs(video.durationMs)} • ${video.resolutionLabel}',
-                                        style: AppTextStyles.caption.copyWith(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      flex: 6,
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: AppColors.bottomSheet,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(20),
-                          ),
-                          border: Border(
-                            top: BorderSide(color: AppColors.border),
+                            ],
                           ),
                         ),
-                        child: Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 14, 10, 6),
-                              child: Row(
-                                children: [
-                                  const SizedBox(width: 36),
-                                  const Expanded(
-                                    child: Text(
-                                      'AI Captions',
-                                      textAlign: TextAlign.center,
-                                      style: AppTextStyles.sheetTitle,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.close,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.of(context).pop(),
-                                  ),
-                                ],
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 6,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: AppColors.bottomSheet,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(20),
+                      ),
+                      border: Border(top: BorderSide(color: AppColors.border)),
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 10, 6),
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 36),
+                              const Expanded(
+                                child: Text(
+                                  'Bitz AI Captions',
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyles.sheetTitle,
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              child: ListView(
-                                padding: EdgeInsets.zero,
-                                children: [
-                                  _ConfigRow(
-                                    label: 'Spoken Language',
-                                    valueText: '${lang.nativeName} • Subtitles',
-                                    onTap: () async {
-                                      final picked =
-                                          await LanguagePickerSheet.show(
-                                            context,
-                                            selectedCode:
-                                                configState.languageCode,
-                                          );
-                                      if (picked != null && context.mounted) {
-                                        context.read<ImportConfigBloc>().add(
-                                          LanguageSelected(picked),
-                                        );
-                                      }
-                                    },
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _ConfigRow(
-                                    label: 'Caption Density',
-                                    valueText: configState.density.shortLabel,
-                                    badgeIcon: Icons.bolt_rounded,
-                                    onTap: () =>
-                                        _showDensitySheet(context, configState),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _ConfigRow(
-                                    label: 'Preset options',
-                                    valueText: configState.preset.displayName,
-                                    onTap: () =>
-                                        _showPresetSheet(context, configState),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _ConfigRow(
-                                    label: 'AI Speech Model',
-                                    valueText:
-                                        activeModel?.title ?? 'Select Model',
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const ModelManagerPage(),
-                                      ),
-                                    ),
-                                  ),
-                                  if (_isIndicLanguage(
-                                        configState.languageCode,
-                                      ) &&
-                                      activeModel != null &&
-                                      !activeModel.recommendedForIndic)
-                                    InkWell(
-                                      onTap: () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              const ModelManagerPage(),
-                                        ),
-                                      ),
-                                      child: Container(
-                                        margin: const EdgeInsets.fromLTRB(
-                                          16,
-                                          0,
-                                          16,
-                                          8,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 9,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.gold.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                          border: Border.all(
-                                            color: AppColors.gold.withValues(
-                                              alpha: 0.36,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.auto_awesome_rounded,
-                                              size: 16,
-                                              color: AppColors.goldBright,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                'Tip: Switch to Small Q5 (Hindi & Indic Pro) for highest Devanagari accuracy.',
-                                                style: AppTextStyles.caption
-                                                    .copyWith(
-                                                      color:
-                                                          AppColors.goldBright,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                              ),
-                                            ),
-                                            const Icon(
-                                              Icons.chevron_right_rounded,
-                                              size: 18,
-                                              color: AppColors.goldBright,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.close,
+                                  color: AppColors.textPrimary,
+                                ),
+                                onPressed: () => Navigator.of(context).pop(),
                               ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                10,
-                                16,
-                                16,
-                              ),
-                              child: BlocBuilder<CreditsBloc, CreditsState>(
-                                builder: (context, creditsState) {
-                                  return Row(
-                                    children: [
-                                      Expanded(
-                                        child: InkWell(
-                                          onTap: () {
-                                            context.read<CreditsBloc>().add(
-                                              const ClaimBonusAdCreditsRequested(),
-                                            );
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  '+5 bonus tokens added!',
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          child: Container(
-                                            height: 54,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.surfaceElevated,
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              border: Border.all(
-                                                color: AppColors.border,
-                                              ),
-                                            ),
-                                            child: const Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.ondemand_video_rounded,
-                                                  color: AppColors.gold,
-                                                  size: 18,
-                                                ),
-                                                SizedBox(width: 6),
-                                                Flexible(
-                                                  child: Column(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .center,
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Text(
-                                                        'UNLOCK',
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color: Colors.white,
-                                                        ),
-                                                      ),
-                                                      Text(
-                                                        '+5 Tokens',
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 10,
-                                                          color: AppColors
-                                                              .goldBright,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        flex: 2,
-                                        child: InkWell(
-                                          onTap: () => _startGeneration(
-                                            context,
-                                            configState,
-                                            activeModel?.id,
-                                            creditsState,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          child: Container(
-                                            height: 54,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.emeraldBright,
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                            child: Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                const Icon(
-                                                  Icons.auto_awesome_rounded,
-                                                  color: AppColors.onAccent,
-                                                  size: 19,
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Flexible(
-                                                  child: Column(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .center,
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      const Text(
-                                                        'Generate Captions',
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 13.5,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color: AppColors
-                                                              .onAccent,
-                                                        ),
-                                                      ),
-                                                      Text(
-                                                        creditsState.isProActive
-                                                            ? 'Pro Unlimited'
-                                                            : '${TokenCostPolicy.tokensForDurationMs(video.durationMs)} Tokens • ${creditsState.credits} left',
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: const TextStyle(
-                                                          fontSize: 10.5,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          color: AppColors
-                                                              .onAccent,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: ListView(
+                            padding: EdgeInsets.zero,
+                            children: [
+                              _ConfigRow(
+                                label: 'Spoken Language',
+                                valueText: '${lang.nativeName} • Subtitles',
+                                onTap: () async {
+                                  final picked = await LanguagePickerSheet.show(
+                                    context,
+                                    selectedCode: configState.languageCode,
                                   );
+                                  if (picked != null && context.mounted) {
+                                    context.read<ImportConfigBloc>().add(
+                                      LanguageSelected(picked),
+                                    );
+                                  }
                                 },
                               ),
-                            ),
-                          ],
+                              const Divider(
+                                height: 1,
+                                color: AppColors.divider,
+                              ),
+                              _ConfigRow(
+                                label: 'Caption Density',
+                                valueText: configState.density.shortLabel,
+                                badgeIcon: Icons.bolt_rounded,
+                                onTap: () =>
+                                    _showDensitySheet(context, configState),
+                              ),
+                              const Divider(
+                                height: 1,
+                                color: AppColors.divider,
+                              ),
+                              _ConfigRow(
+                                label: 'Preset options',
+                                valueText: configState.preset.displayName,
+                                onTap: () =>
+                                    _showPresetSheet(context, configState),
+                              ),
+                              /* Phase 1 uses automatic studio Cloud ASR — hide local GGML picker:
+                                  _ConfigRow(
+                                    label: 'AI Speech Model', ...
+                                  ),
+                              */
+                            ],
+                          ),
                         ),
-                      ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: InkWell(
+                              onTap: () =>
+                                  _startGeneration(context, configState),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                height: 54,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.emeraldBright,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome_rounded,
+                                      color: AppColors.onAccent,
+                                      size: 20,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Generate Captions',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.onAccent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          /* Phase 2/3 Ad & Token Row preserved for later phases:
+                          child: BlocBuilder<CreditsBloc, CreditsState>(...),
+                          */
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              );
-            },
+              ],
+            ),
           );
         },
       ),
@@ -490,82 +268,46 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
             ),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ActiveModelPill(
-                      showTokens: false,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ModelManagerPage(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    TokensPill(onTap: () => TokensUsageSheet.show(context)),
-                  ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.surfacePill,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.cloud_done_outlined,
+                  size: 14,
+                  color: AppColors.emeraldBright,
                 ),
-              ),
+                SizedBox(width: 5),
+                Text(
+                  'Bitz AI • Studio',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 6),
-          TopBarRightActions(
-            onNotificationsTap: () => NotificationsSheet.show(context),
-            onPremiumTap: () => PremiumSheet.show(context),
-          ),
+          /* Phase 2/3 top pills preserved:
+          TokensPill(...), TopBarRightActions(...)
+          */
         ],
       ),
     );
   }
 
-  void _startGeneration(
-    BuildContext context,
-    ImportConfigState configState,
-    String? modelId,
-    CreditsState creditsState,
-  ) {
-    final modelState = context.read<ModelManagerBloc>().state;
-    final activeModel = modelState.activeModel;
-    if (modelId == null || activeModel == null || !activeModel.isDownloaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please download and activate an AI Speech Model first.',
-          ),
-        ),
-      );
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()));
-      return;
-    }
+  void _startGeneration(BuildContext context, ImportConfigState configState) {
     final video = configState.selectedVideo!;
-    final tokenCost = TokenCostPolicy.tokensForDurationMs(video.durationMs);
-    if (!creditsState.isProActive) {
-      if (creditsState.credits < tokenCost) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                'Need $tokenCost tokens for ${TokenCostPolicy.bucketLabelForDurationMs(video.durationMs)} (${creditsState.credits} left). Watch an ad (+5) or Buy Premium!',
-              ),
-            ),
-          );
-        TokensUsageSheet.show(
-          context,
-          requiredTokens: tokenCost,
-          videoDurationMs: video.durationMs,
-        );
-        return;
-      }
-      context.read<CreditsBloc>().add(SpendCreditsRequested(tokenCost));
-    }
+    // Phase 1 runs Cloud ASR free without local GGML download or token deduction:
+    // final modelState = context.read<ModelManagerBloc>().state; ...
+    // if (!creditsState.isProActive) ... SpendCreditsRequested ...
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BlocProvider(
@@ -576,12 +318,10 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                 languageCode: configState.languageCode,
                 density: configState.density,
                 preset: configState.preset,
-                modelId: modelId,
+                modelId: 'cloud-gemini-3.5',
               ),
             ),
-          child: ProcessingPage(
-            chargedTokens: creditsState.isProActive ? 0 : tokenCost,
-          ),
+          child: const ProcessingPage(chargedTokens: 0),
         ),
       ),
     );
@@ -631,19 +371,8 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
     );
   }
 
-  bool _isIndicLanguage(String code) => const {
-    'hi',
-    'mr',
-    'ne',
-    'sa',
-    'ta',
-    'te',
-    'bn',
-    'gu',
-    'pa',
-    'kn',
-    'ml',
-  }.contains(code);
+  // Preserved for optional local model hints:
+  // bool _isIndicLanguage(String code) => ...
 
   Future<void> _showPresetSheet(
     BuildContext context,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cap_bitz/core/constants/app_constants.dart';
@@ -8,11 +9,15 @@ import 'package:cap_bitz/data/datasources/app_platform_service.dart';
 import 'package:cap_bitz/data/datasources/app_preferences.dart';
 import 'package:cap_bitz/data/datasources/caption_templates_catalog.dart';
 import 'package:cap_bitz/data/datasources/device_storage_service.dart';
+import 'package:cap_bitz/data/datasources/media_probe_service.dart';
 import 'package:cap_bitz/data/datasources/whisper_model_catalog.dart';
+import 'package:cap_bitz/data/repositories/cloud_transcription_repository.dart';
 import 'package:cap_bitz/data/repositories/local_model_repository.dart';
 import 'package:cap_bitz/data/repositories/local_transcription_repository.dart';
 import 'package:cap_bitz/domain/entities/ai_model_info.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
+import 'package:cap_bitz/domain/entities/media_video_item.dart';
+import 'package:cap_bitz/domain/entities/whisper_language.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -465,4 +470,234 @@ void main() {
       },
     );
   });
+
+  group('Phase 1 Cloud ASR & Precision Word Timing', () {
+    late Directory tempRoot;
+
+    setUp(() async {
+      tempRoot = await Directory.systemTemp.createTemp('capbitz_cloud_test_');
+    });
+
+    tearDown(() async {
+      if (await tempRoot.exists()) {
+        await tempRoot.delete(recursive: true);
+      }
+    });
+
+    test(
+      'CueSegmenter.fromTimedWords splits on pauses and keeps acoustic timings',
+      () {
+        const words = [
+          TimedTranscriptWord(word: 'Namaste', startMs: 100, endMs: 420),
+          TimedTranscriptWord(word: 'dosto!', startMs: 440, endMs: 820),
+          TimedTranscriptWord(word: 'Aaj', startMs: 1600, endMs: 1850),
+          TimedTranscriptWord(word: 'hum', startMs: 1880, endMs: 2100),
+          TimedTranscriptWord(word: 'seekhenge', startMs: 2120, endMs: 2650),
+          TimedTranscriptWord(word: 'captions', startMs: 2680, endMs: 3200),
+        ];
+
+        final cues = CueSegmenter.fromTimedWords(
+          words: words,
+          density: CaptionDensity.shortFormReels,
+          totalDurationMs: 4000,
+        );
+
+        expect(cues.length, 3);
+        expect(cues[0].text, 'Namaste dosto!');
+        expect(cues[0].words.first.startMs, 100);
+        expect(cues[0].words.last.endMs, 820);
+        expect(cues[1].text, 'Aaj hum seekhenge');
+        expect(cues[1].startMs, 1600);
+        expect(cues[2].text, 'captions');
+      },
+    );
+
+    test(
+      'parses Gemini word_info offsets and preserves spans during polish',
+      () {
+        final rawGemini = {
+          'steps': [
+            {
+              'content': [
+                {
+                  'type': 'text',
+                  'text': 'Cap Bitz studio',
+                  'annotations': [
+                    {
+                      'type': 'word_info',
+                      'text': 'Cap',
+                      'start_offset': '0.120s',
+                      'end_offset': '0.410s',
+                    },
+                    {
+                      'type': 'word_info',
+                      'text': 'Bitz',
+                      'start_offset': '0.420s',
+                      'end_offset': '0.780s',
+                    },
+                    {
+                      'type': 'word_info',
+                      'text': 'studio',
+                      'start_offset': '0.820s',
+                      'end_offset': '1.350s',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        final pass1 = CloudTranscriptionRepository.parseGeminiWordInfoList(
+          rawGemini,
+          3000,
+        );
+        expect(pass1.length, 3);
+        expect(pass1[0].startMs, 120);
+        expect(pass1[1].endMs, 780);
+
+        final polished = CloudTranscriptionRepository.applyRefinedSpans(pass1, [
+          {'startIdx': 0, 'endIdx': 1, 'text': 'CapBitz'},
+          {'startIdx': 2, 'endIdx': 2, 'text': 'Studio AI'},
+        ]);
+        expect(polished.map((w) => w.word).toList(), [
+          'CapBitz',
+          'Studio',
+          'AI',
+        ]);
+        expect(polished.first.startMs, 120);
+        expect(polished.first.endMs, 780);
+        expect(polished[1].startMs, 820);
+        expect(polished[2].endMs, 1350);
+      },
+    );
+
+    test(
+      'CloudTranscriptionRepository blocks offline usage and supports chunked cloud transcription',
+      () async {
+        final fakeStorage = _FakeStorageService(rootDir: tempRoot);
+        final videoFile = File(p.join(tempRoot.path, 'reel.mp4'))
+          ..writeAsBytesSync(const [1, 2, 3, 4]);
+        final videoItem = MediaVideoItem(
+          id: 'vid_1',
+          title: 'Long Podcast',
+          filePath: videoFile.path,
+          durationMs: 14 * 60 * 1000, // 14 mins -> splits into 2 chunks
+          width: 1080,
+          height: 1920,
+          sceneKind: MockSceneKind.techPodcast,
+          suggestedLanguageCode: 'hinglish',
+          hasAudioTrack: true,
+        );
+
+        final offlineRepo = CloudTranscriptionRepository(
+          storageService: fakeStorage,
+          mediaProbeService: _StubMediaProbeService(videoItem.durationMs),
+          connectivityCheck: () async => false,
+        );
+
+        await expectLater(
+          offlineRepo.runPipeline(
+            video: videoItem,
+            languageCode: 'hinglish',
+            density: CaptionDensity.shortFormReels,
+            modelId: 'cloud-gemini-3.5',
+          ),
+          emitsThrough(
+            emitsError(
+              isA<StateError>().having(
+                (e) => e.message,
+                'offline msg',
+                contains('Internet connection required'),
+              ),
+            ),
+          ),
+        );
+
+        var chunkCalls = 0;
+        final onlineRepo = CloudTranscriptionRepository(
+          storageService: fakeStorage,
+          mediaProbeService: _StubMediaProbeService(videoItem.durationMs),
+          connectivityCheck: () async => true,
+          audioExtractor:
+              ({
+                required videoPath,
+                required outputPath,
+                required startMs,
+                required durationMs,
+                onProgress,
+              }) async {
+                onProgress?.call(1.0);
+                final f = File(outputPath)
+                  ..writeAsBytesSync(List<int>.filled(128, 7));
+                return f;
+              },
+          callableInvoker:
+              ({
+                required audioBase64,
+                required mimeType,
+                required languageCode,
+                required density,
+                required durationMs,
+              }) async {
+                chunkCalls++;
+                expect(base64Decode(audioBase64).length, 128);
+                expect(mimeType, 'audio/m4a');
+                expect(languageCode, 'hinglish');
+                if (chunkCalls == 1) {
+                  return {
+                    'transcript': 'Namaste dosto',
+                    'words': [
+                      {'word': 'Namaste', 'startMs': 100, 'endMs': 450},
+                      {'word': 'dosto', 'startMs': 470, 'endMs': 900},
+                    ],
+                  };
+                }
+                return {
+                  'transcript': 'Part two',
+                  'words': [
+                    {'word': 'Part', 'startMs': 200, 'endMs': 500},
+                    {'word': 'two', 'startMs': 520, 'endMs': 850},
+                  ],
+                };
+              },
+        );
+
+        final updates = await onlineRepo
+            .runPipeline(
+              video: videoItem,
+              languageCode: 'hinglish',
+              density: CaptionDensity.shortFormReels,
+              modelId: 'cloud-gemini-3.5',
+            )
+            .toList();
+
+        expect(chunkCalls, 2);
+        expect(updates.last.stage, ProcessingStage.completed);
+        final cues = onlineRepo.getLastGeneratedCues();
+        expect(cues.length, 2);
+        expect(cues[0].text, 'Namaste dosto');
+        expect(cues[1].text, 'Part two');
+        // Second chunk (starts at 12 mins) has 720,000 ms offset applied cleanly.
+        expect(cues[1].startMs, 12 * 60 * 1000 + 200);
+      },
+    );
+  });
+}
+
+class _StubMediaProbeService extends MediaProbeService {
+  _StubMediaProbeService(this.durationMs)
+    : super(_FakeStorageService(rootDir: Directory.systemTemp));
+
+  final int durationMs;
+
+  @override
+  Future<MediaProbeResult> probeVideo(String videoPath) async {
+    return MediaProbeResult(
+      durationMs: durationMs,
+      width: 1080,
+      height: 1920,
+      hasAudioTrack: true,
+    );
+  }
 }

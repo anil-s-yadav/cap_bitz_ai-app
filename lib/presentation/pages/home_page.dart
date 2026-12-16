@@ -12,22 +12,23 @@ import '../../core/utils/duration_formatter.dart';
 import '../../data/datasources/caption_templates_catalog.dart';
 import '../../domain/entities/caption_project.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
-import '../blocs/credits/credits_bloc.dart';
-import '../blocs/model_manager/model_manager_bloc.dart';
+// Phase 1 Cloud ASR Free mode (keep Phase 2/3 & local model imports preserved):
+// import '../blocs/credits/credits_bloc.dart';
+// import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import '../blocs/projects/projects_bloc.dart';
 import '../blocs/settings/settings_bloc.dart';
-import '../widgets/active_model_pill.dart';
+// import '../widgets/active_model_pill.dart';
 import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/mock_video_canvas.dart';
-import '../widgets/notifications_sheet.dart';
-import '../widgets/premium_sheet.dart';
+// import '../widgets/notifications_sheet.dart';
+// import '../widgets/premium_sheet.dart';
 import '../widgets/project_thumbnail.dart';
-import '../widgets/tokens_usage_sheet.dart';
-import '../widgets/top_bar_right_actions.dart';
+// import '../widgets/tokens_usage_sheet.dart';
+// import '../widgets/top_bar_right_actions.dart';
 import 'caption_editor_page.dart';
 import 'caption_templates_page.dart';
-import 'model_manager_page.dart';
+// import 'model_manager_page.dart';
 import 'video_picker_page.dart';
 
 /// Home screen closely matching Screenshot 5's dark atmospheric layout.
@@ -39,7 +40,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  static const int _heroSlideCount = 3;
+  static const int _heroSlideCount = 2;
   static const int _initialHeroPage = _heroSlideCount * 1000;
   static const Duration _autoSlideInterval = Duration(seconds: 3);
   static const Duration _autoSlideDuration = Duration(milliseconds: 550);
@@ -101,11 +102,12 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  void _openModelManager() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()));
-  }
+  // Phase 1 uses automatic Cloud ASR; local model manager hidden for now:
+  // void _openModelManager() {
+  //   Navigator.of(context).push(
+  //     MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()),
+  //   );
+  // }
 
   void _openVideoPicker() {
     ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
@@ -162,20 +164,17 @@ class _HomePageState extends State<HomePage> {
     final defaultLangCode = context.select(
       (SettingsBloc b) => b.state.defaultLanguageCode,
     );
-    final creditsState = context.watch<CreditsBloc>().state;
-    final isPro = creditsState.isProActive;
-    final isTrial = creditsState.isProTrialActive;
     final selectedLang = WhisperLanguages.byCode(defaultLangCode);
     final slides = [
       _HeroSlideData(
         titlePrefix: 'Auto ',
-        titleAccent: 'AI Captions',
-        titleSuffix: '\nfor Any Video',
+        titleAccent: 'Bitz AI',
+        titleSuffix: ' Captions\nfor Any Video',
         subtitle: selectedLang.code == 'auto'
-            ? 'Transcribe & style Reels in seconds'
+            ? 'Transcribe & style Reels with studio accuracy'
             : 'Tailored for ${selectedLang.name} video subtitles',
         ctaLabel: 'Import Video',
-        badgeTag: isPro ? 'Unlimited' : '5 Tokens',
+        badgeTag: 'Bitz AI',
         accentColor: AppColors.emeraldBright,
         headerGlowColor: AppColors.heroEmeraldTop,
         cardTintColor: AppColors.emerald.withValues(alpha: 0.16),
@@ -195,81 +194,34 @@ class _HomePageState extends State<HomePage> {
         onTap: _openVideoPicker,
       ),
       _HeroSlideData(
-        titlePrefix: isTrial
-            ? 'Pro Trial '
-            : isPro
-            ? 'Studio '
-            : 'Unlock ',
-        titleAccent: isTrial
-            ? 'Free'
-            : isPro
-            ? 'Unlocked'
-            : 'Pro',
-        titleSuffix: '\nPro AI Models',
-        subtitle: isTrial
-            ? 'All Hindi & Indic models free (${creditsState.trialDaysRemaining}d left)'
-            : isPro
-            ? 'All Hindi & Indic models ready'
-            : 'Free trial ended • Upgrade for Studio AI',
-        ctaLabel: isTrial
-            ? 'Get it now'
-            : isPro
-            ? 'Choose Model'
-            : 'Upgrade',
-        badgeTag: isTrial
-            ? '${creditsState.trialDaysRemaining}d Free'
-            : isPro
-            ? 'PRO'
-            : 'Pro Only',
-        accentColor: AppColors.redBright,
-        headerGlowColor: AppColors.heroCrimsonTop,
-        cardTintColor: AppColors.red.withValues(alpha: 0.16),
+        titlePrefix: 'Creator ',
+        titleAccent: 'Templates',
+        titleSuffix: '\n& Word Pop',
+        subtitle: 'Kinetic subtitle presets synced to every word',
+        ctaLabel: 'Explore Styles',
+        badgeTag: '${CaptionTemplatesCatalog.all.length} Styles',
+        accentColor: AppColors.goldBright,
+        headerGlowColor: AppColors.heroGoldTop,
+        cardTintColor: AppColors.gold.withValues(alpha: 0.12),
         cardShadows: [
           BoxShadow(
-            color: AppColors.red.withValues(alpha: 0.36),
-            blurRadius: 48,
+            color: AppColors.gold.withValues(alpha: 0.40),
+            blurRadius: 52,
             spreadRadius: 6,
           ),
         ],
-        ctaBackgroundColor: AppColors.red.withValues(alpha: 0.24),
-        ctaBorderColor: AppColors.redBright,
-        ctaTextColor: Colors.white,
-        badgeGradient: AppColors.crimsonBadgeGradient,
-        badgeIconColor: Colors.white,
+        ctaBackgroundColor: AppColors.gold.withValues(alpha: 0.20),
+        ctaBorderColor: AppColors.goldBright.withValues(alpha: 0.78),
+        ctaTextColor: const Color(0xFFFFE082),
+        badgeGradient: AppColors.goldBadgeGradient,
+        badgeIconColor: AppColors.onAccent,
         icon: Icons.auto_awesome_rounded,
-        onTap: isPro ? _openModelManager : () => PremiumSheet.show(context),
+        onTap: () => _openCaptionTemplates(),
       ),
-      if (!isPro)
-        _HeroSlideData(
-          titlePrefix: 'Buy ',
-          titleAccent: 'Premium',
-          titleSuffix: '\nUnlimited Pro',
-          subtitle: 'Ad-free HD exports & priority AI',
-          ctaLabel: 'Go Premium',
-          badgeTag: 'VIP Gold',
-          accentColor: AppColors.goldBright,
-          headerGlowColor: AppColors.heroGoldTop,
-          cardTintColor: AppColors.gold.withValues(alpha: 0.12),
-          cardShadows: [
-            BoxShadow(
-              color: AppColors.gold.withValues(alpha: 0.42),
-              blurRadius: 56,
-              spreadRadius: 8,
-            ),
-            BoxShadow(
-              color: const Color(0xFFFFE082).withValues(alpha: 0.18),
-              blurRadius: 28,
-              spreadRadius: 2,
-            ),
-          ],
-          ctaBackgroundColor: AppColors.gold.withValues(alpha: 0.20),
-          ctaBorderColor: AppColors.goldBright.withValues(alpha: 0.78),
-          ctaTextColor: const Color(0xFFFFE082),
-          badgeGradient: AppColors.goldBadgeGradient,
-          badgeIconColor: AppColors.onAccent,
-          icon: Icons.workspace_premium_rounded,
-          onTap: () => PremiumSheet.show(context),
-        ),
+      /* Phase 2/3 Pro Trial & Buy Premium hero slides preserved for restore:
+      _HeroSlideData(titlePrefix: 'Pro Trial ', ... onTap: _openModelManager),
+      if (!isPro) _HeroSlideData(titlePrefix: 'Buy ', titleAccent: 'Premium', ...),
+      */
     ];
 
     final activeHeroIndex = _heroPage.clamp(0, slides.length - 1);
@@ -383,33 +335,40 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ActiveModelPill(
-                                  onTap: _openModelManager,
-                                  showTokens: false,
-                                ),
-                                const SizedBox(width: 6),
-                                TokensPill(
-                                  onTap: () => TokensUsageSheet.show(context),
-                                ),
-                              ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfacePill,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(
+                              Icons.cloud_done_outlined,
+                              size: 15,
+                              color: AppColors.emeraldBright,
                             ),
-                          ),
+                            SizedBox(width: 6),
+                            Text(
+                              'Bitz AI • Studio',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      TopBarRightActions(
-                        onNotificationsTap: () =>
-                            NotificationsSheet.show(context),
-                        onPremiumTap: () => PremiumSheet.show(context),
-                      ),
+                      const Spacer(),
+                      /* Phase 2/3 Model, Tokens & Premium top pills preserved for restore:
+                      ActiveModelPill(...), TokensPill(...), TopBarRightActions(...)
+                      */
                     ],
                   ),
                 ),
@@ -469,7 +428,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _buildFeatureCardsRow(isPro),
+                  child: _buildFeatureCardsRow(),
                 ),
               ],
             ),
@@ -479,45 +438,43 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildFeatureCardsRow(bool isPro) {
-    return BlocBuilder<ModelManagerBloc, ModelManagerState>(
-      builder: (context, modelState) {
-        final activeModelName = modelState.activeModel?.title ?? 'Setup Model';
-        return Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: _HeroFeatureCard(
-                title: 'Import Video',
-                subtitle: 'Auto Captions',
-                icon: Icons.closed_caption_rounded,
-                badge: isPro ? 'Unlimited' : '5 Tokens',
-                gradientColors: [
-                  Colors.white.withValues(alpha: 0.18),
-                  AppColors.heroCardPrimaryStart.withValues(alpha: 0.36),
-                  AppColors.surface.withValues(alpha: 0.38),
-                ],
-                onTap: _openVideoPicker,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _HeroFeatureCard(
-                title: 'AI Models',
-                subtitle: activeModelName,
-                icon: Icons.memory_rounded,
-                gradientColors: [
-                  Colors.white.withValues(alpha: 0.13),
-                  AppColors.heroCardSecondaryStart.withValues(alpha: 0.32),
-                  AppColors.surface.withValues(alpha: 0.36),
-                ],
-                onTap: _openModelManager,
-              ),
-            ),
-          ],
-        );
-      },
+  Widget _buildFeatureCardsRow() {
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: _HeroFeatureCard(
+            title: 'Import Video',
+            subtitle: 'Auto Captions',
+            icon: Icons.closed_caption_rounded,
+            badge: 'Bitz AI',
+            gradientColors: [
+              Colors.white.withValues(alpha: 0.18),
+              AppColors.heroCardPrimaryStart.withValues(alpha: 0.36),
+              AppColors.surface.withValues(alpha: 0.38),
+            ],
+            onTap: _openVideoPicker,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: _HeroFeatureCard(
+            title: 'Templates',
+            subtitle: '${CaptionTemplatesCatalog.all.length} Styles',
+            icon: Icons.style_rounded,
+            gradientColors: [
+              Colors.white.withValues(alpha: 0.13),
+              AppColors.heroCardSecondaryStart.withValues(alpha: 0.32),
+              AppColors.surface.withValues(alpha: 0.36),
+            ],
+            onTap: () => _openCaptionTemplates(),
+          ),
+        ),
+        /* Phase 1 Cloud ASR replaces AI Models setup card (keep for reference):
+        _HeroFeatureCard(title: 'AI Models', ... onTap: _openModelManager),
+        */
+      ],
     );
   }
 
@@ -576,7 +533,7 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(width: 12),
                     const Expanded(
                       child: Text(
-                        'No recent projects yet. Import a video to generate AI captions.',
+                        'No recent projects yet. Import a video to generate Bitz AI captions.',
                         style: AppTextStyles.body,
                       ),
                     ),

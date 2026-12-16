@@ -10,7 +10,8 @@ import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/credits/credits_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
-import '../widgets/active_model_pill.dart';
+// Phase 1 hides model/token pills while free Cloud AI is active:
+// import '../widgets/active_model_pill.dart';
 import '../widgets/mock_video_canvas.dart';
 import 'caption_editor_page.dart';
 
@@ -103,11 +104,42 @@ class _ProcessingPageState extends State<ProcessingPage> {
                               const CancelProcessingRequested(),
                             ),
                           ),
-                          Flexible(child: ActiveModelPill(onTap: () {})),
+                          // Phase 1 Cloud ASR pill replaces local model/token pill:
+                          // Flexible(child: ActiveModelPill(onTap: () {})),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfacePill,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(
+                                  Icons.cloud_done_outlined,
+                                  size: 14,
+                                  color: AppColors.emeraldBright,
+                                ),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Bitz AI',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           const SizedBox(width: 6),
                           const Expanded(
                             child: Text(
-                              'AI Captions',
+                              'Bitz AI Captions',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
@@ -150,7 +182,7 @@ class _ProcessingPageState extends State<ProcessingPage> {
                                     SizedBox(width: 6),
                                     Flexible(
                                       child: Text(
-                                        'Smart AI Engine',
+                                        'Bitz AI Engine',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -236,7 +268,7 @@ class _ProcessingPageState extends State<ProcessingPage> {
                             _PipelineStepRow(
                               stepNumber: 2,
                               title: ProcessingStage.transcribingLocally.title,
-                              subtitle: 'CapBitz AI Engine • Word Timestamps',
+                              subtitle: 'Bitz AI Engine • Word Timestamps',
                               isDone:
                                   state.stage.index >
                                   ProcessingStage.transcribingLocally.index,

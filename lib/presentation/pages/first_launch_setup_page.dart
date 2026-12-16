@@ -7,7 +7,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../domain/entities/country_option.dart';
 import '../../domain/entities/whisper_language.dart';
-import '../blocs/model_manager/model_manager_bloc.dart';
+// Phase 1 Cloud ASR skips model download gate:
+// import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import '../blocs/settings/settings_bloc.dart';
 import '../widgets/country_picker_sheet.dart';
@@ -63,10 +64,10 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
     context.read<SettingsBloc>()
       ..add(DefaultCountryChanged(_selectedCountryCode))
       ..add(DefaultLanguageChanged(_selectedLanguageCode));
-    final modelState = context.read<ModelManagerBloc>().state;
+    // Phase 1 Cloud ASR requires zero post-install model downloads:
+    // final modelState = context.read<ModelManagerBloc>().state;
     context.read<NavigationCubit>().completeCountryLanguageSetup(
-      requiresModelDownload:
-          !modelState.isLoading && !modelState.hasAnyDownloadedModel,
+      requiresModelDownload: false,
     );
   }
 

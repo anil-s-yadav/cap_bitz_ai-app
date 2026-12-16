@@ -5,6 +5,8 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   ffmpeg_kit_flutter_new_full
   file_selector_windows
+  firebase_app_check
+  firebase_auth
   firebase_core
   gal
   permission_handler_windows

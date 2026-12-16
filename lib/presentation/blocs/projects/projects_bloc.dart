@@ -1,10 +1,11 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/constants/whisper_languages.dart';
 import '../../../domain/entities/caption_project.dart';
 import '../../../domain/repositories/project_repository.dart';
 
-enum ProjectFilter { all, reels, hindi, english }
+enum ProjectFilter { all, reels, landscape }
 
 sealed class ProjectsEvent extends Equatable {
   const ProjectsEvent();
@@ -69,15 +70,18 @@ class ProjectsState extends Equatable {
       final matchesFilter = switch (filter) {
         ProjectFilter.all => true,
         ProjectFilter.reels => project.isPortrait,
-        ProjectFilter.hindi =>
-          project.languageCode == 'hi' || project.languageCode == 'mr',
-        ProjectFilter.english => project.languageCode == 'en',
+        ProjectFilter.landscape => !project.isPortrait,
+        // Phase 1 fixes hardcoded language tabs; keep language filtering searchable:
+        // ProjectFilter.hindi => ...,
       };
       if (!matchesFilter) return false;
-      if (searchQuery.trim().isEmpty) return true;
-      return project.title.toLowerCase().contains(
-        searchQuery.trim().toLowerCase(),
-      );
+      final q = searchQuery.trim().toLowerCase();
+      if (q.isEmpty) return true;
+      final lang = WhisperLanguages.byCode(project.languageCode);
+      return project.title.toLowerCase().contains(q) ||
+          lang.name.toLowerCase().contains(q) ||
+          lang.nativeName.toLowerCase().contains(q) ||
+          project.languageCode.toLowerCase().contains(q);
     }).toList();
   }
 

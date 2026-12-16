@@ -5,9 +5,11 @@ import '../../data/datasources/app_preferences.dart';
 import '../../data/datasources/device_storage_service.dart';
 import '../../data/datasources/media_probe_service.dart';
 import '../../data/datasources/noto_font_service.dart';
+import '../../data/repositories/cloud_transcription_repository.dart';
 import '../../data/repositories/ffmpeg_export_repository.dart';
 import '../../data/repositories/local_model_repository.dart';
-import '../../data/repositories/local_transcription_repository.dart';
+// Phase 1 Cloud ASR active; keep local whisper repo import ready if needed:
+// import '../../data/repositories/local_transcription_repository.dart';
 import '../../data/repositories/media_picker_service.dart';
 import '../../data/repositories/sqflite_project_repository.dart';
 import '../../domain/repositories/export_repository.dart';
@@ -84,11 +86,16 @@ Future<void> configureDependencies({
     sl.registerLazySingleton<TranscriptionRepository>(
       () =>
           transcriptionRepositoryOverride ??
-          LocalTranscriptionRepository(
-            modelRepository: localModelRepo,
+          CloudTranscriptionRepository(
             storageService: storageService,
             mediaProbeService: probeService,
           ),
+      // Phase 1 Cloud ASR active (keeps local GGML repo preserved for fallback):
+      // LocalTranscriptionRepository(
+      //   modelRepository: localModelRepo,
+      //   storageService: storageService,
+      //   mediaProbeService: probeService,
+      // ),
     );
     sl.registerLazySingleton<ExportRepository>(
       () =>

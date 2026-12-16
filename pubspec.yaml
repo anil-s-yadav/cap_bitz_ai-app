@@ -28,6 +28,9 @@ dependencies:
   gal: ^3.0.1
   share_plus: ^13.3.1
   permission_handler: ^13.0.2
+  firebase_auth: ^7.2.0
+  firebase_app_check: ^0.5.3
+  cloud_functions: ^7.2.0
 
 dev_dependencies:
   flutter_test:

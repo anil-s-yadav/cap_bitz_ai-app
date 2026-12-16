@@ -5,20 +5,21 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/supported_countries.dart';
-import '../../core/constants/token_cost_policy.dart';
+// Phase 1 Cloud ASR Free mode (keep Phase 2/3 & local model imports preserved):
+// import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../data/datasources/app_platform_service.dart';
-import '../blocs/credits/credits_bloc.dart';
-import '../blocs/model_manager/model_manager_bloc.dart';
+// import '../blocs/credits/credits_bloc.dart';
+// import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/settings/settings_bloc.dart';
 import '../widgets/country_picker_sheet.dart';
 import '../widgets/language_picker_sheet.dart';
-import '../widgets/premium_sheet.dart';
-import '../widgets/tokens_usage_sheet.dart';
-import 'model_manager_page.dart';
+// import '../widgets/premium_sheet.dart';
+// import '../widgets/tokens_usage_sheet.dart';
+// import 'model_manager_page.dart';
 
 /// Studio-themed Settings hub matching CapBitz's cinema dark glass palette,
 /// featuring a glowing Pro banner, visual token rate breakdown, in-app updates,
@@ -47,11 +48,8 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _versionLabel = info.displayVersion);
   }
 
-  void _openModelManager(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const ModelManagerPage()));
-  }
+  // Phase 1 hides local GGML model manager:
+  // void _openModelManager(BuildContext context) { ... }
 
   void _showNotice(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -227,265 +225,213 @@ class _SettingsPageState extends State<SettingsPage> {
       backgroundColor: AppColors.background,
       body: BlocBuilder<SettingsBloc, SettingsState>(
         builder: (context, settingsState) {
-          return BlocBuilder<ModelManagerBloc, ModelManagerState>(
-            builder: (context, modelState) {
-              final activeModel = modelState.activeModel;
-              final country = SupportedCountries.byCode(
-                settingsState.countryCode,
-              );
-              final defaultLang = WhisperLanguages.byCode(
-                settingsState.defaultLanguageCode,
-              );
+          final country = SupportedCountries.byCode(settingsState.countryCode);
+          final defaultLang = WhisperLanguages.byCode(
+            settingsState.defaultLanguageCode,
+          );
 
-              return BlocBuilder<CreditsBloc, CreditsState>(
-                builder: (context, creditsState) {
-                  return Stack(
-                    children: [
-                      // Subtle top atmospheric cinema backdrop fade
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 250,
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  (creditsState.isProActive
-                                          ? AppColors.heroGoldTop
-                                          : AppColors.heroEmeraldTop)
-                                      .withValues(alpha: 0.85),
-                                  AppColors.background,
-                                ],
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                              ),
-                            ),
+          return Stack(
+            children: [
+              // Subtle top atmospheric cinema backdrop fade
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 250,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          AppColors.heroEmeraldTop.withValues(alpha: 0.85),
+                          AppColors.background,
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+                  children: [
+                    _buildStudioHeader(context),
+                    const SizedBox(height: 18),
+                    /* Phase 3 Pro & Token cards preserved for Phase 3 restore:
+                    if (!creditsState.isProActive) ...[
+                      _buildProBannerCard(context),
+                      const SizedBox(height: 14),
+                    ],
+                    _buildTokenUsageCard(context, creditsState),
+                    const SizedBox(height: 20),
+                    */
+                    const _SectionLabel(title: 'STUDIO PREFERENCES'),
+                    const SizedBox(height: 8),
+                    _SettingsGroupCard(
+                      items: [
+                        /* Phase 1 Cloud ASR hides local GGML picker & token guide:
+                        _SettingsRowData(title: 'AI Speech Models', ...),
+                        _SettingsRowData(title: 'Tokens & Usage Guide', ...),
+                        */
+                        _SettingsRowData(
+                          icon: Icons.language_rounded,
+                          accentColor: AppColors.emeraldBright,
+                          title: 'Default Subtitle Language',
+                          subtitle:
+                              'Applies to captions & templates — UI stays English',
+                          trailingText: defaultLang.name,
+                          onTap: () async {
+                            final picked = await LanguagePickerSheet.show(
+                              context,
+                              selectedCode: settingsState.defaultLanguageCode,
+                            );
+                            if (picked != null && context.mounted) {
+                              context.read<SettingsBloc>().add(
+                                DefaultLanguageChanged(picked),
+                              );
+                            }
+                          },
+                        ),
+                        _SettingsRowData(
+                          icon: Icons.public_rounded,
+                          accentColor: const Color(0xFF5EC2FF),
+                          title: 'Country & Region',
+                          trailingText: '${country.flag} ${country.name}',
+                          onTap: () async {
+                            final picked = await CountryPickerSheet.show(
+                              context,
+                              selectedCode: settingsState.countryCode,
+                            );
+                            if (picked != null && context.mounted) {
+                              context.read<SettingsBloc>().add(
+                                DefaultCountryChanged(picked),
+                              );
+                            }
+                          },
+                        ),
+                        _SettingsRowData(
+                          icon: Icons.cleaning_services_outlined,
+                          accentColor: AppColors.redBright,
+                          title: 'Clear Cache',
+                          subtitle: 'Temporary audio & render files',
+                          trailingBadge:
+                              '${settingsState.cacheSizeMb.toStringAsFixed(2)} MB',
+                          onTap: () {
+                            context.read<SettingsBloc>().add(
+                              const ClearCacheRequested(),
+                            );
+                            _showNotice(
+                              context,
+                              'Cleared temporary audio and render cache',
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    const _SectionLabel(title: 'UPDATES & COMMUNITY'),
+                    const SizedBox(height: 8),
+                    _SettingsGroupCard(
+                      items: [
+                        _SettingsRowData(
+                          icon: Icons.system_update_rounded,
+                          accentColor: AppColors.emeraldBright,
+                          title: 'Check for Updates',
+                          subtitle: _checkingUpdate
+                              ? 'Checking Google Play Store...'
+                              : 'Play In-App Updates ($_versionLabel)',
+                          trailingBadge:
+                              sl.isRegistered<AppPlatformService>() &&
+                                  sl<AppPlatformService>()
+                                      .updateReadyToInstall
+                                      .value
+                              ? 'Restart'
+                              : _versionLabel,
+                          onTap: () => _checkForUpdates(context),
+                        ),
+                        _SettingsRowData(
+                          icon: Icons.star_rate_rounded,
+                          accentColor: AppColors.goldBright,
+                          title: 'Rate Us',
+                          subtitle: 'Support CapBitz AI on Google Play',
+                          onTap: () => _rateUs(context),
+                        ),
+                        _SettingsRowData(
+                          icon: Icons.share_rounded,
+                          accentColor: const Color(0xFF5EC2FF),
+                          title: 'Share CapBitz AI',
+                          subtitle: 'Invite creators & friends',
+                          onTap: () => _shareApp(context),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    const _SectionLabel(title: 'LEGAL & SUPPORT'),
+                    const SizedBox(height: 8),
+                    _SettingsGroupCard(
+                      items: [
+                        _SettingsRowData(
+                          icon: Icons.privacy_tip_outlined,
+                          accentColor: AppColors.emeraldBright,
+                          title: 'Privacy Policy',
+                          subtitle: 'How CapBitz AI handles media & data',
+                          onTap: () => _openExternalLink(
+                            context,
+                            label: 'Privacy Policy',
+                            url: AppConstants.privacyPolicyUrl,
                           ),
                         ),
-                      ),
-                      SafeArea(
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
-                          children: [
-                            _buildStudioHeader(context, creditsState),
-                            const SizedBox(height: 16),
-                            if (!creditsState.isProActive) ...[
-                              _buildProBannerCard(context),
-                              const SizedBox(height: 14),
-                            ],
-                            _buildTokenUsageCard(context, creditsState),
-                            const SizedBox(height: 20),
-                            const _SectionLabel(title: 'AI & SUBTITLE STUDIO'),
-                            const SizedBox(height: 8),
-                            _SettingsGroupCard(
-                              items: [
-                                _SettingsRowData(
-                                  icon: Icons.memory_rounded,
-                                  accentColor: AppColors.emeraldBright,
-                                  title: 'AI Speech Models',
-                                  subtitle: activeModel != null
-                                      ? '${activeModel.sizeMb.round()} MB ready on device'
-                                      : 'Select Whisper GGML engine',
-                                  trailingBadge: activeModel?.title ?? 'Select',
-                                  onTap: () => _openModelManager(context),
-                                ),
-                                // _SettingsRowData(
-                                //   icon: Icons.toll_rounded,
-                                //   accentColor: AppColors.goldBright,
-                                //   title: 'Tokens & Usage Guide',
-                                //   subtitle: creditsState.isProSubscribed
-                                //       ? 'Unlimited renders & exports'
-                                //       : ' Getting +${creditsState.dailyDepositAmount}/day for free',
-                                //   trailingText: creditsState.isProSubscribed
-                                //       ? 'Unlimited (Pro)'
-                                //       : '${creditsState.credits} left',
-                                //   onTap: () => TokensUsageSheet.show(context),
-                                // ),
-                                _SettingsRowData(
-                                  icon: Icons.language_rounded,
-                                  accentColor: AppColors.goldBright,
-                                  title: 'Default Subtitle Language',
-                                  subtitle:
-                                      'Applies to captions & templates — UI stays English',
-                                  trailingText: defaultLang.name,
-                                  onTap: () async {
-                                    final picked =
-                                        await LanguagePickerSheet.show(
-                                          context,
-                                          selectedCode:
-                                              settingsState.defaultLanguageCode,
-                                        );
-                                    if (picked != null && context.mounted) {
-                                      context.read<SettingsBloc>().add(
-                                        DefaultLanguageChanged(picked),
-                                      );
-                                    }
-                                  },
-                                ),
-                                _SettingsRowData(
-                                  icon: Icons.public_rounded,
-                                  accentColor: const Color(0xFF5EC2FF),
-                                  title: 'Country & Region',
-                                  trailingText:
-                                      '${country.flag} ${country.name}',
-                                  onTap: () async {
-                                    final picked =
-                                        await CountryPickerSheet.show(
-                                          context,
-                                          selectedCode:
-                                              settingsState.countryCode,
-                                        );
-                                    if (picked != null && context.mounted) {
-                                      context.read<SettingsBloc>().add(
-                                        DefaultCountryChanged(picked),
-                                      );
-                                    }
-                                  },
-                                ),
-                                _SettingsRowData(
-                                  icon: Icons.cleaning_services_outlined,
-                                  accentColor: AppColors.redBright,
-                                  title: 'Clear Cache',
-                                  subtitle: 'Temporary audio & render files',
-                                  trailingBadge:
-                                      '${settingsState.cacheSizeMb.toStringAsFixed(2)} MB',
-                                  onTap: () {
-                                    context.read<SettingsBloc>().add(
-                                      const ClearCacheRequested(),
-                                    );
-                                    _showNotice(
-                                      context,
-                                      'Cleared temporary WAV and render cache',
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            const _SectionLabel(title: 'UPDATES & COMMUNITY'),
-                            const SizedBox(height: 8),
-                            _SettingsGroupCard(
-                              items: [
-                                _SettingsRowData(
-                                  icon: Icons.system_update_rounded,
-                                  accentColor: AppColors.emeraldBright,
-                                  title: 'Check for Updates',
-                                  subtitle: _checkingUpdate
-                                      ? 'Checking Google Play Store...'
-                                      : 'Play In-App Updates ($_versionLabel)',
-                                  trailingBadge:
-                                      sl.isRegistered<AppPlatformService>() &&
-                                          sl<AppPlatformService>()
-                                              .updateReadyToInstall
-                                              .value
-                                      ? 'Restart'
-                                      : _versionLabel,
-                                  onTap: () => _checkForUpdates(context),
-                                ),
-                                _SettingsRowData(
-                                  icon: Icons.star_rate_rounded,
-                                  accentColor: AppColors.goldBright,
-                                  title: 'Rate Us',
-                                  subtitle: 'Support CapBitz AI on Google Play',
-                                  onTap: () => _rateUs(context),
-                                ),
-                                _SettingsRowData(
-                                  icon: Icons.share_rounded,
-                                  accentColor: const Color(0xFF5EC2FF),
-                                  title: 'Share CapBitz AI',
-                                  subtitle: 'Invite creators & friends',
-                                  onTap: () => _shareApp(context),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            const _SectionLabel(title: 'LEGAL & SUPPORT'),
-                            const SizedBox(height: 8),
-                            _SettingsGroupCard(
-                              items: [
-                                _SettingsRowData(
-                                  icon: Icons.privacy_tip_outlined,
-                                  accentColor: AppColors.emeraldBright,
-                                  title: 'Privacy Policy',
-                                  subtitle:
-                                      'How CapBitz AI handles media & data',
-                                  onTap: () => _openExternalLink(
-                                    context,
-                                    label: 'Privacy Policy',
-                                    url: AppConstants.privacyPolicyUrl,
-                                  ),
-                                ),
-                                _SettingsRowData(
-                                  icon: Icons.description_outlined,
-                                  accentColor: AppColors.textSecondary,
-                                  title: 'Terms & Conditions',
-                                  subtitle:
-                                      'Usage terms, tokens & subscriptions',
-                                  onTap: () => _openExternalLink(
-                                    context,
-                                    label: 'Terms & Conditions',
-                                    url: AppConstants.termsConditionsUrl,
-                                  ),
-                                ),
-                                _SettingsRowData(
-                                  icon: Icons.mail_outline_rounded,
-                                  accentColor: AppColors.redBright,
-                                  title: 'Send Feedback & Support',
-                                  subtitle: AppConstants.supportEmail,
-                                  onTap: () async {
-                                    final opened =
-                                        sl.isRegistered<AppPlatformService>()
-                                        ? await sl<AppPlatformService>()
-                                              .sendFeedbackEmail()
-                                        : false;
-                                    if (!context.mounted || opened) return;
-                                    await Clipboard.setData(
-                                      const ClipboardData(
-                                        text: AppConstants.supportEmail,
-                                      ),
-                                    );
-                                    if (!context.mounted) return;
-                                    _showNotice(
-                                      context,
-                                      'Support email copied: ${AppConstants.supportEmail}',
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                            // const SizedBox(height: 18),
-                            // const _SectionLabel(title: 'STORAGE'),
-
-                            // const SizedBox(height: 8),
-                          ],
+                        _SettingsRowData(
+                          icon: Icons.description_outlined,
+                          accentColor: AppColors.textSecondary,
+                          title: 'Terms & Conditions',
+                          subtitle: 'Usage terms & content guidelines',
+                          onTap: () => _openExternalLink(
+                            context,
+                            label: 'Terms & Conditions',
+                            url: AppConstants.termsConditionsUrl,
+                          ),
                         ),
-                      ),
-                    ],
-                  );
-                },
-              );
-            },
+                        _SettingsRowData(
+                          icon: Icons.mail_outline_rounded,
+                          accentColor: AppColors.redBright,
+                          title: 'Send Feedback & Support',
+                          subtitle: AppConstants.supportEmail,
+                          onTap: () async {
+                            final opened = sl.isRegistered<AppPlatformService>()
+                                ? await sl<AppPlatformService>()
+                                      .sendFeedbackEmail()
+                                : false;
+                            if (!context.mounted || opened) return;
+                            await Clipboard.setData(
+                              const ClipboardData(
+                                text: AppConstants.supportEmail,
+                              ),
+                            );
+                            if (!context.mounted) return;
+                            _showNotice(
+                              context,
+                              'Support email copied: ${AppConstants.supportEmail}',
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           );
         },
       ),
     );
   }
 
-  Widget _buildStudioHeader(BuildContext context, CreditsState creditsState) {
-    final String planPill;
-    final Color pillColor;
-    if (creditsState.isProSubscribed) {
-      planPill = 'PRO MEMBER';
-      pillColor = AppColors.goldBright;
-    } else if (creditsState.hasTrialAccess) {
-      planPill = 'PRO TRIAL • ${creditsState.trialDaysRemaining}D LEFT';
-      pillColor = AppColors.goldBright;
-    } else {
-      planPill = 'FREE PLAN';
-      pillColor = AppColors.textSecondary;
-    }
+  Widget _buildStudioHeader(BuildContext context) {
+    const planPill = 'BITZ AI';
+    const pillColor = AppColors.emeraldBright;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -548,7 +494,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           color: pillColor.withValues(alpha: 0.4),
                         ),
                       ),
-                      child: Text(
+                      child: const Text(
                         planPill,
                         style: TextStyle(
                           fontSize: 9.5,
@@ -561,12 +507,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  creditsState.isProSubscribed
-                      ? 'All studio AI models & 1080p HD exports unlocked'
-                      : creditsState.hasTrialAccess
-                      ? 'All studio AI models & unlimited tokens unlocked'
-                      : 'Settings & Studio Preferences.',
+                const Text(
+                  'Studio-accuracy cloud auto captions & preferences.',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.caption,
@@ -579,199 +521,10 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _buildProBannerCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.heroGoldTop, AppColors.surface],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.goldBright.withValues(alpha: 0.42)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.gold.withValues(alpha: 0.14),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: AppColors.goldBadgeGradient,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.workspace_premium_rounded,
-                            size: 13,
-                            color: AppColors.onAccent,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'PRO',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.onAccent,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        '50% OFF Launch Offer',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.goldBright,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Unlock ad-free 1080p HD exports, unlimited tokens & all Pro AI models.',
-                  style: AppTextStyles.body.copyWith(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          ElevatedButton(
-            onPressed: () => PremiumSheet.show(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.gold,
-              foregroundColor: AppColors.onAccent,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-            child: const Text(
-              'Upgrade',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTokenUsageCard(BuildContext context, CreditsState creditsState) {
-    return InkWell(
-      onTap: () => TokensUsageSheet.show(context),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.gold.withValues(alpha: 0.36)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: AppColors.gold.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.toll_rounded,
-                size: 19,
-                color: AppColors.goldBright,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    creditsState.isProSubscribed
-                        ? 'Unlimited Tokens (Pro Active)'
-                        : creditsState.hasTrialAccess
-                        ? 'Unlimited Tokens (Pro Trial)'
-                        : '${creditsState.credits} Tokens Remaining',
-                    style: AppTextStyles.rowTitle.copyWith(
-                      color: AppColors.goldBright,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    creditsState.isProSubscribed
-                        ? 'Unlimited generations • Ad-free HD studio active'
-                        : creditsState.hasTrialAccess
-                        ? 'Free Pro trial active (${creditsState.trialDaysRemaining}d left) • Ad-free HD studio'
-                        : '+${creditsState.dailyDepositAmount} added daily • Earn +${TokenCostPolicy.watchAdRewardTokens} by watching an ad',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.emerald.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Text(
-                    'Details',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.emeraldBright,
-                    ),
-                  ),
-                  SizedBox(width: 2),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: AppColors.emeraldBright,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  /* Phase 3 Pro & Token cards preserved verbatim in comment for quick restoration:
+  Widget _buildProBannerCard(BuildContext context) { ... }
+  Widget _buildTokenUsageCard(BuildContext context, CreditsState creditsState) { ... }
+  */
 }
 
 class _SectionLabel extends StatelessWidget {

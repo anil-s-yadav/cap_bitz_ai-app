@@ -184,7 +184,7 @@ class ProcessingBloc extends Bloc<ProcessingEvent, ProcessingState> {
           status: ProcessingStatus.completed,
           stage: ProcessingStage.completed,
           progress: 1.0,
-          statusLine: update.statusLine ?? 'AI captions generated!',
+          statusLine: update.statusLine ?? 'Bitz AI captions generated!',
           generatedProject: saved,
         ),
       );

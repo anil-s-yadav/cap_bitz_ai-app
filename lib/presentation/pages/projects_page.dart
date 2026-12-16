@@ -155,8 +155,7 @@ class ProjectsPage extends StatelessWidget {
                               label: switch (filter) {
                                 ProjectFilter.all => 'All',
                                 ProjectFilter.reels => 'Reels 9:16',
-                                ProjectFilter.hindi => 'Hindi / Marathi',
-                                ProjectFilter.english => 'English',
+                                ProjectFilter.landscape => 'Landscape 16:9',
                               },
                               selected: state.filter == filter,
                               onTap: () => context.read<ProjectsBloc>().add(
@@ -487,7 +486,7 @@ class _EmptyProjectsState extends StatelessWidget {
             const Text('No Projects Found', style: AppTextStyles.sheetTitle),
             const SizedBox(height: 6),
             const Text(
-              'Import a video from your device gallery to generate AI captions.',
+              'Import a video from your device gallery to generate Bitz AI captions.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body,
             ),

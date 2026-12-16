@@ -46,7 +46,7 @@ class MockTranscriptionRepository implements TranscriptionRepository {
       yield ProcessingProgressUpdate(
         stage: ProcessingStage.transcribingLocally,
         progress: 0.25 + (i / 12) * 0.60,
-        statusLine: 'CapBitz AI ($modelId): Decoding segment $pct%',
+        statusLine: 'Bitz AI ($modelId): Decoding segment $pct%',
       );
       await Future<void>.delayed(const Duration(milliseconds: 130));
     }
@@ -77,7 +77,7 @@ class MockTranscriptionRepository implements TranscriptionRepository {
     yield const ProcessingProgressUpdate(
       stage: ProcessingStage.completed,
       progress: 1.0,
-      statusLine: 'AI captions generated!',
+      statusLine: 'Bitz AI captions generated!',
     );
   }
 
