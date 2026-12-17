@@ -14,6 +14,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../data/datasources/app_platform_service.dart';
 // import '../blocs/credits/credits_bloc.dart';
 // import '../blocs/model_manager/model_manager_bloc.dart';
+import '../blocs/auth/auth_cubit.dart';
 import '../blocs/settings/settings_bloc.dart';
 import '../widgets/country_picker_sheet.dart';
 import '../widgets/language_picker_sheet.dart';
@@ -50,6 +51,40 @@ class _SettingsPageState extends State<SettingsPage> {
 
   // Phase 1 hides local GGML model manager:
   // void _openModelManager(BuildContext context) { ... }
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Sign out of CapBitz AI?',
+          style: AppTextStyles.sheetTitle,
+        ),
+        content: const Text(
+          'You will need to continue with Google again before generating captions.',
+          style: AppTextStyles.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await context.read<AuthCubit>().signOut();
+    }
+  }
 
   void _showNotice(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -259,6 +294,41 @@ class _SettingsPageState extends State<SettingsPage> {
                   children: [
                     _buildStudioHeader(context),
                     const SizedBox(height: 18),
+                    BlocBuilder<AuthCubit, AuthGateState>(
+                      builder: (context, authState) {
+                        final user = authState.user;
+                        if (user == null) return const SizedBox.shrink();
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _SectionLabel(title: 'GOOGLE ACCOUNT'),
+                            const SizedBox(height: 8),
+                            _SettingsGroupCard(
+                              items: [
+                                _SettingsRowData(
+                                  icon: Icons.verified_user_rounded,
+                                  accentColor: AppColors.emeraldBright,
+                                  title: user.displayLabel,
+                                  subtitle: user.email.isNotEmpty
+                                      ? user.email
+                                      : 'Verified Google account',
+                                  trailingBadge: 'Google',
+                                  onTap: () {},
+                                ),
+                                _SettingsRowData(
+                                  icon: Icons.logout_rounded,
+                                  accentColor: AppColors.redBright,
+                                  title: 'Sign Out',
+                                  subtitle: 'Switch Google account',
+                                  onTap: () => _confirmSignOut(context),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                          ],
+                        );
+                      },
+                    ),
                     /* Phase 3 Pro & Token cards preserved for Phase 3 restore:
                     if (!creditsState.isProActive) ...[
                       _buildProBannerCard(context),

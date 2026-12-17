@@ -7,8 +7,10 @@ import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../data/datasources/app_platform_service.dart';
+import '../blocs/auth/auth_cubit.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import 'first_launch_setup_page.dart';
+import 'google_sign_in_page.dart';
 import 'home_page.dart';
 import 'model_manager_page.dart';
 import 'projects_page.dart';
@@ -91,95 +93,106 @@ class _MainShellPageState extends State<MainShellPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<NavigationCubit, NavigationState>(
-      builder: (context, navState) {
-        if (navState.showCountryLanguageGate) {
-          return const FirstLaunchSetupPage();
+    return BlocBuilder<AuthCubit, AuthGateState>(
+      builder: (context, authState) {
+        if (!authState.isAuthenticated) {
+          return const GoogleSignInPage();
         }
 
-        if (navState.showOnboardingGate) {
-          return PopScope(
-            canPop: false,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) {
-                context.read<NavigationCubit>().showFirstLaunchOnboarding(
-                  false,
-                );
-              }
-            },
-            child: const ModelManagerPage(isFirstLaunch: true),
-          );
-        }
-
-        return PopScope(
-          canPop: navState.tabIndex == 0,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && navState.tabIndex != 0) {
-              context.read<NavigationCubit>().selectTab(0);
+        return BlocBuilder<NavigationCubit, NavigationState>(
+          builder: (context, navState) {
+            if (navState.showCountryLanguageGate) {
+              return const FirstLaunchSetupPage();
             }
-          },
-          child: Scaffold(
-            backgroundColor: AppColors.background,
-            extendBody: true,
-            body: IndexedStack(index: navState.tabIndex, children: _pages),
-            bottomNavigationBar: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppColors.bottomNav.withValues(alpha: 0.34),
-                        AppColors.bottomNav.withValues(alpha: 0.48),
-                      ],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
-                    border: Border(
-                      top: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        width: 0.9,
+
+            if (navState.showOnboardingGate) {
+              return PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) {
+                    context.read<NavigationCubit>().showFirstLaunchOnboarding(
+                      false,
+                    );
+                  }
+                },
+                child: const ModelManagerPage(isFirstLaunch: true),
+              );
+            }
+
+            return PopScope(
+              canPop: navState.tabIndex == 0,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && navState.tabIndex != 0) {
+                  context.read<NavigationCubit>().selectTab(0);
+                }
+              },
+              child: Scaffold(
+                backgroundColor: AppColors.background,
+                extendBody: true,
+                body: IndexedStack(index: navState.tabIndex, children: _pages),
+                bottomNavigationBar: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            AppColors.bottomNav.withValues(alpha: 0.34),
+                            AppColors.bottomNav.withValues(alpha: 0.48),
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            width: 0.9,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: SizedBox(
-                      height: 62,
-                      child: Row(
-                        children: [
-                          _NavTabItem(
-                            icon: Icons.home_outlined,
-                            activeIcon: Icons.home_rounded,
-                            label: 'Home',
-                            active: navState.tabIndex == 0,
-                            onTap: () =>
-                                context.read<NavigationCubit>().selectTab(0),
+                      child: SafeArea(
+                        top: false,
+                        child: SizedBox(
+                          height: 62,
+                          child: Row(
+                            children: [
+                              _NavTabItem(
+                                icon: Icons.home_outlined,
+                                activeIcon: Icons.home_rounded,
+                                label: 'Home',
+                                active: navState.tabIndex == 0,
+                                onTap: () => context
+                                    .read<NavigationCubit>()
+                                    .selectTab(0),
+                              ),
+                              _NavTabItem(
+                                icon: Icons.folder_outlined,
+                                activeIcon: Icons.folder_rounded,
+                                label: 'Projects',
+                                active: navState.tabIndex == 1,
+                                onTap: () => context
+                                    .read<NavigationCubit>()
+                                    .selectTab(1),
+                              ),
+                              _NavTabItem(
+                                icon: Icons.person_outline_rounded,
+                                activeIcon: Icons.person_rounded,
+                                label: 'Settings',
+                                active: navState.tabIndex == 2,
+                                onTap: () => context
+                                    .read<NavigationCubit>()
+                                    .selectTab(2),
+                              ),
+                            ],
                           ),
-                          _NavTabItem(
-                            icon: Icons.folder_outlined,
-                            activeIcon: Icons.folder_rounded,
-                            label: 'Projects',
-                            active: navState.tabIndex == 1,
-                            onTap: () =>
-                                context.read<NavigationCubit>().selectTab(1),
-                          ),
-                          _NavTabItem(
-                            icon: Icons.person_outline_rounded,
-                            activeIcon: Icons.person_rounded,
-                            label: 'Settings',
-                            active: navState.tabIndex == 2,
-                            onTap: () =>
-                                context.read<NavigationCubit>().selectTab(2),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );

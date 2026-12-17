@@ -46,7 +46,7 @@ typedef NetworkReachabilityCheck = Future<bool> Function();
 /// Cloud speech-to-text transcription repository aligned with Phase 4 Firebase
 /// security: extracts compact 16kHz speech-filtered `.m4a` audio on device and
 /// transcribes online via Firebase Cloud Functions (`transcribeAudio`) or a
-/// local `--dart-define=GEMINI_API_KEY` developer key during Phase 1 testing.
+/// local `--dart-define=CAPBITZ_GEMINI_API_KEY` developer key during Phase 1 testing.
 class CloudTranscriptionRepository implements TranscriptionRepository {
   CloudTranscriptionRepository({
     required this._storageService,
@@ -65,7 +65,8 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
              ),
            ),
        _devGeminiApiKey =
-           (devGeminiApiKey ?? const String.fromEnvironment('GEMINI_API_KEY'))
+           (devGeminiApiKey ??
+                   const String.fromEnvironment('CAPBITZ_GEMINI_API_KEY'))
                .trim();
 
   final DeviceStorageService _storageService;
@@ -381,11 +382,13 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
       );
     }
 
-    // Production / Phase-4 path: Ensure authenticated Firebase session + invoke
+    // Production / Phase-4 path: Ensure signed-in Google account + invoke
     // Firebase Cloud Function (`transcribeAudio`) protected by App Check.
-    final auth = FirebaseAuth.instance;
-    if (auth.currentUser == null) {
-      await auth.signInAnonymously();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.isAnonymous) {
+      throw StateError(
+        'Please sign in with Google to use Bitz AI cloud captions.',
+      );
     }
 
     final callable = FirebaseFunctions.instanceFor(region: 'us-central1')
@@ -407,14 +410,20 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
       debugPrint(
         '[CapBitzCloudASR] FirebaseFunctionsException ${e.code}: ${e.message}',
       );
-      if (e.code == 'unauthenticated') {
+      if (e.code == 'unauthenticated' || e.code == 'permission-denied') {
         throw StateError(
-          'Authentication required. Please reopen the app online.',
+          'Google Sign-In required. Please sign in and try again.',
         );
       }
-      if (e.code == 'not-found' || e.code == 'failed-precondition') {
+      if (e.code == 'not-found') {
         throw StateError(
-          'Cloud transcription backend is not deployed yet on capbitz-4c999. Deploy functions/ or run with --dart-define=GEMINI_API_KEY=... for local testing.',
+          'Bitz AI backend is not deployed yet on capbitz-4c999. Deploy functions/ or run with --dart-define=CAPBITZ_GEMINI_API_KEY=... for local testing.',
+        );
+      }
+      if (e.code == 'failed-precondition') {
+        throw StateError(
+          e.message ??
+              'Add CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN and/or CAPBITZ_GEMINI_API_KEY in functions/.env and deploy.',
         );
       }
       throw StateError(e.message ?? 'Cloud transcription failed (${e.code}).');
@@ -502,7 +511,8 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
       return {'transcript': rawText, 'words': const <Map<String, dynamic>>[]};
     }
 
-    // Pass 2 contextual & Hinglish/Indic script accuracy polish (gemini-4-hydrogen)
+    // Pass 2 contextual & Hinglish/Indic script accuracy polish (text-only Gemini 3.5 Flash-Lite)
+    // Legacy audio-grounded gemini-4-hydrogen preserved in comments for Phase 4 Ultra-Pro tier.
     if (pass1Words.length <= 900) {
       try {
         final indexed = [
@@ -517,17 +527,11 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
               'Content-Type': 'application/json',
               'x-goog-api-key': _devGeminiApiKey,
             },
-            receiveTimeout: const Duration(seconds: 60),
+            receiveTimeout: const Duration(seconds: 45),
           ),
           data: {
-            'model': 'gemini-4-hydrogen',
-            'input': [
-              {
-                'type': 'text',
-                'text': _buildDevRefinementPrompt(languageCode, indexed),
-              },
-              {'type': 'audio', 'data': audioBase64, 'mime_type': mimeType},
-            ],
+            'model': 'gemini-3.5-flash-lite',
+            'input': _buildDevRefinementPrompt(languageCode, indexed),
             'response_format': {
               'type': 'text',
               'mime_type': 'application/json',
@@ -970,8 +974,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
         "Transcribe cleanly in '$normalized' using its standard script, accurate spelling, and natural creator subtitle punctuation.",
     };
     return [
-      'You are an expert video subtitle editor refining ASR word output against the original audio.',
-      'Listen carefully to the attached audio and inspect the indexed Pass-1 word sequence below.',
+      'You are an expert Bitz AI video subtitle editor refining Pass-1 ASR word output.',
       scriptRule,
       "Return JSON containing an ordered 'spans' array covering indices 0..N-1 cleanly without omitting spoken words or reversing indices.",
       'Keep spans tight (1 to 4 words each) so word-level timestamps remain synced to speech.',

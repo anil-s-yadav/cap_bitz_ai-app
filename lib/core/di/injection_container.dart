@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../data/datasources/app_platform_service.dart';
 import '../../data/datasources/app_preferences.dart';
+import '../../data/datasources/auth_service.dart';
 import '../../data/datasources/device_storage_service.dart';
 import '../../data/datasources/media_probe_service.dart';
 import '../../data/datasources/noto_font_service.dart';
@@ -16,6 +18,7 @@ import '../../domain/repositories/export_repository.dart';
 import '../../domain/repositories/model_repository.dart';
 import '../../domain/repositories/project_repository.dart';
 import '../../domain/repositories/transcription_repository.dart';
+import '../../presentation/blocs/auth/auth_cubit.dart';
 import '../../presentation/blocs/caption_editor/caption_editor_bloc.dart';
 import '../../presentation/blocs/credits/credits_bloc.dart';
 import '../../presentation/blocs/export/export_bloc.dart';
@@ -37,6 +40,7 @@ Future<void> configureDependencies({
   TranscriptionRepository? transcriptionRepositoryOverride,
   ExportRepository? exportRepositoryOverride,
   AppPlatformService? platformServiceOverride,
+  AuthService? authServiceOverride,
   bool skipNativeServices = false,
   double initialCacheMbOverride = 0.0,
 }) async {
@@ -49,6 +53,16 @@ Future<void> configureDependencies({
 
   final platformService = platformServiceOverride ?? AppPlatformService();
   sl.registerSingleton<AppPlatformService>(platformService);
+
+  final authService = authServiceOverride ?? FirebaseAuthService();
+  if (!skipNativeServices) {
+    try {
+      await authService.initializeAndRestore();
+    } catch (e) {
+      debugPrint('[CapBitzAuth] Auth restore deferred: $e');
+    }
+  }
+  sl.registerSingleton<AuthService>(authService);
 
   if (skipNativeServices) {
     sl.registerLazySingleton<ModelRepository>(() => modelRepositoryOverride!);
@@ -112,6 +126,9 @@ Future<void> configureDependencies({
     );
   }
 
+  sl.registerLazySingleton<AuthCubit>(
+    () => AuthCubit(authService: sl<AuthService>()),
+  );
   sl.registerLazySingleton<NavigationCubit>(
     () => NavigationCubit(preferences: sl<AppPreferences>()),
   );

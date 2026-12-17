@@ -12,7 +12,20 @@
           "package_name": "com.example.cap_bitz"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1009528630600-ra2gj4pmofuvg5jbq4jd0drugonnnf4k.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.cap_bitz",
+            "certificate_hash": "142f0056e6ac48aa4d3b32ffc85d8fc89862aa0e"
+          }
+        },
+        {
+          "client_id": "1009528630600-d1c6g9j9k4lmqi4tmjmecu9m5u7hnh0j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCUXZWiHsbKGfnPxnH8HcUZGuMPeNfqBKw"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1009528630600-d1c6g9j9k4lmqi4tmjmecu9m5u7hnh0j.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1009528630600-nrq4f3pq0fo7ouaq009eurd6b5kbllo2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.capBitz"
+              }
+            }
+          ]
         }
       }
     }

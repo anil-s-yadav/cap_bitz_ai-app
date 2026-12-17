@@ -1,27 +1,30 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { defineSecret } from "firebase-functions/params";
+// Phase 4 Secret Manager upgrade: uncomment defineSecret when locking billing-era keys:
+// import { defineSecret } from "firebase-functions/params";
 import { initializeApp } from "firebase-admin/app";
-import { runHighAccuracyTranscription } from "./transcribe_pipeline.js";
+import { runFreeTierTranscription } from "./transcribe_pipeline.js";
 
 initializeApp();
 
-const geminiApiKey = defineSecret("GEMINI_API_KEY");
+// const geminiApiKeySecret = defineSecret("CAPBITZ_GEMINI_API_KEY");
+// const cloudflareTokenSecret = defineSecret("CLOUDFLARE_API_TOKEN");
 
 const MAX_AUDIO_BASE64_LENGTH = 18 * 1024 * 1024; // ~13.5 MB binary m4a
 
 /**
- * Cloud ASR endpoint aligned with CapBitz Phase 4 security:
+ * Bitz AI Cloud ASR endpoint (Phase 1 Free Tiers -> Phase 4 Monetization ready):
  * - Enforces Firebase Auth session (Anonymous Auth in Phase 1 -> Google Sign-In in Phase 3)
- * - Enforces Firebase App Check (Play Integrity in release APK / Debug provider in dev)
- * - Runs 2-pass Gemini 3.5 Transcribe + Gemini 4 Hydrogen script/accuracy polish
- * - Phase 3 Firestore token-balance & Pro check slot ready below (currently free for Phase 1).
+ * - Runs Dual Free-Tier Cascade:
+ *   1) Cloudflare Workers AI (@cf/openai/whisper-large-v3-turbo, ~3.5 hrs/day free)
+ *   2) Google AI Studio Free Tier fallback (gemini-3.5-transcribe + text-only gemini-3.5-flash-lite)
+ * - Phase 3 Firestore token-balance & Pro check slots preserved in comments below.
  */
 export const transcribeAudio = onCall(
   {
     region: "us-central1",
     timeoutSeconds: 300,
     memory: "512MiB",
-    secrets: [geminiApiKey],
+    // secrets: [geminiApiKeySecret, cloudflareTokenSecret],
     // Toggle enforceAppCheck to true once Play Integrity / Debug token is registered
     // in Firebase Console -> App Check (ready for Phase 4 zero-change hardening).
     enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
@@ -31,7 +34,15 @@ export const transcribeAudio = onCall(
     if (!request.auth) {
       throw new HttpsError(
         "unauthenticated",
-        "Sign in required to transcribe audio.",
+        "Google Sign-In is required to transcribe audio.",
+      );
+    }
+
+    const signInProvider = request.auth.token?.firebase?.sign_in_provider;
+    if (signInProvider === "anonymous") {
+      throw new HttpsError(
+        "permission-denied",
+        "Anonymous sign-in is disabled. Please sign in with Google.",
       );
     }
 
@@ -64,11 +75,18 @@ export const transcribeAudio = onCall(
       );
     }
 
-    const apiKey = geminiApiKey.value();
-    if (!apiKey) {
+    const cloudflareAccountId = (process.env.CLOUDFLARE_ACCOUNT_ID ?? "").trim();
+    const cloudflareApiToken = (process.env.CLOUDFLARE_API_TOKEN ?? "").trim();
+    const geminiApiKey = (process.env.CAPBITZ_GEMINI_API_KEY ?? "").trim();
+
+    const hasCloudflare =
+      cloudflareAccountId.length > 0 && cloudflareApiToken.length > 0;
+    const hasGemini = geminiApiKey.length > 0;
+
+    if (!hasCloudflare && !hasGemini) {
       throw new HttpsError(
         "failed-precondition",
-        "GEMINI_API_KEY secret is not configured on Firebase Functions.",
+        "Configure CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN and/or CAPBITZ_GEMINI_API_KEY in functions/.env and redeploy.",
       );
     }
 
@@ -79,8 +97,10 @@ export const transcribeAudio = onCall(
     // -------------------------------------------------------------------------
 
     try {
-      const result = await runHighAccuracyTranscription({
-        apiKey,
+      const result = await runFreeTierTranscription({
+        cloudflareAccountId,
+        cloudflareApiToken,
+        geminiApiKey,
         audioBase64,
         mimeType,
         languageCode,

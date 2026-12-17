@@ -596,6 +596,56 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Forces Continue with Google at launch before onboarding/home and supports Settings Sign Out',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await configureTestDependencies(
+        authenticated: false,
+        failNextGoogleSignIn: true,
+      );
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      // Forced Google Sign-In screen: no Skip option, main screens unreachable.
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text('1. Select Country'), findsNothing);
+      expect(find.text('Home'), findsNothing);
+
+      // Canceled/failed Google attempt shows friendly error and stays locked.
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pumpAndSettle();
+      expect(find.text('Google sign-in was canceled.'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
+
+      // Successful Continue with Google unlocks onboarding -> Home -> Settings.
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pumpAndSettle();
+      expect(find.text('1. Select Country'), findsOneWidget);
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bitz AI • Studio'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('creator@capbitz.app'), findsOneWidget);
+
+      await tester.tap(find.text('Sign Out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign out of CapBitz AI?'), findsOneWidget);
+
+      await tester.tap(find.text('Sign Out').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   /* Phase 2/3 Widget Tests (Uncomment when restoring Ads/Tokens/Pro UI):
   testWidgets(
     'Pro trial and subscribed Pro users see no Upgrade CTA until trial expires',
