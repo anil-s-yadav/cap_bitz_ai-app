@@ -335,8 +335,10 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('🔥 Recent Projects'), findsOneWidget);
+      // First-launch onboarding does not trigger a surprise launch ad.
+      expect((sl<AdService>() as FakeAdService).launchAdsShown, 0);
 
-      // Simulate full app restart by re-initializing DI & pumping fresh CapBitzApp
+      // Simulate returning Free user app launch -> triggers Launch App Open Ad once.
       await configureTestDependencies();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const CapBitzApp());
@@ -344,6 +346,16 @@ void main() {
 
       expect(find.text('1. Select Country'), findsNothing);
       expect(find.text('🔥 Recent Projects'), findsOneWidget);
+      expect((sl<AdService>() as FakeAdService).launchAdsShown, 1);
+
+      // Returning Pro user launch -> Launch App Open Ad is skipped cleanly.
+      await configureTestDependencies(
+        walletService: FakeWalletService(isProSubscribed: true),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+      expect((sl<AdService>() as FakeAdService).launchAdsShown, 0);
 
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();

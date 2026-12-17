@@ -220,7 +220,9 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
                 const SafeArea(
                   top: false,
                   child: Center(
-                    child: AdBannerStrip(margin: EdgeInsets.fromLTRB(0, 6, 0, 8)),
+                    child: AdBannerStrip(
+                      margin: EdgeInsets.fromLTRB(0, 6, 0, 8),
+                    ),
                   ),
                 ),
               ],

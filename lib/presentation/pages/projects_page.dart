@@ -11,6 +11,7 @@ import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/caption_style_config.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
+import '../widgets/ad_banner_strip.dart';
 import '../widgets/project_thumbnail.dart';
 import '../widgets/srt_ass_preview_sheet.dart';
 import 'caption_editor_page.dart';
@@ -181,10 +182,17 @@ class ProjectsPage extends StatelessWidget {
                             )
                           : ListView.separated(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
-                              itemCount: projects.length,
+                              itemCount: projects.length + 1,
                               separatorBuilder: (_, _) =>
                                   const SizedBox(height: 12),
                               itemBuilder: (context, index) {
+                                if (index == projects.length) {
+                                  return const Center(
+                                    child: AdBannerStrip(
+                                      margin: EdgeInsets.only(top: 6),
+                                    ),
+                                  );
+                                }
                                 final project = projects[index];
                                 return _ProjectCard(
                                   project: project,

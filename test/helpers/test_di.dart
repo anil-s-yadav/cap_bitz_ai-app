@@ -84,6 +84,7 @@ class FakeAdService implements AdService {
   FakeAdService({this.rewardNextAd = true});
 
   bool rewardNextAd;
+  int launchAdsShown = 0;
   int rewardedAdsShown = 0;
   int exportInterstitialsShown = 0;
 
@@ -95,6 +96,13 @@ class FakeAdService implements AdService {
 
   @override
   Future<void> initialize() async {}
+
+  @override
+  Future<void> showLaunchAd({required bool isProActive}) async {
+    if (!isProActive) {
+      launchAdsShown++;
+    }
+  }
 
   @override
   Future<AdRewardOutcome> showRewardedAd() async {

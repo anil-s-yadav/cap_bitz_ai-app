@@ -78,10 +78,10 @@ flutter run --dart-define=CAPBITZ_GEMINI_API_KEY=your_key_here
 
 - **Phase 1 (Complete):** ₹0 dual free-tier Bitz AI backend, forced Google Sign-In, 0 MB local model downloads, offline blocking, proportional template previews, expanded timeline editor.
 - **Phase 2 & Phase 3 (Complete — Active in Dev):**
-  - Google AdMob banners, export interstitials, and rewarded video ads (`+5` Tokens, max `10/day`) using Google Test IDs (`--dart-define` overrides ready).
+  - Google AdMob `AppOpenAd` on returning app launch (`60s` full-screen cooldown), adaptive banners (Home, Projects, Templates, Processing), pre-export interstitials, and rewarded video ads (`+5` Tokens, max `10/day`) using Google official Test IDs (`CAPBITZ_ADMOB_*` overrides ready).
   - Strict Cloud Firestore `users/{uid}` server wallet + `transactions/{txnId}` ledger (`firestore.rules` bans client balance mutations), `20` starter + `+10` daily free tokens (no 30-day cardless bypass), Play Billing SKUs (`capbitz_tokens_100`, `capbitz_pro_monthly`, `capbitz_pro_yearly`).
 - **Phase 4 (Play Store Production Release Checklist):**
-  1. Replace test AdMob App IDs & Ad Unit IDs (`android/app/src/main/AndroidManifest.xml`, `ios/Runner/Info.plist`, `--dart-define=ADMOB_*`).
+  1. Replace test AdMob App IDs & Ad Unit IDs (`android/app/src/main/AndroidManifest.xml`, `ios/Runner/Info.plist`, `--dart-define=CAPBITZ_ADMOB_APP_OPEN_ANDROID`, `CAPBITZ_ADMOB_BANNER_ANDROID`, `CAPBITZ_ADMOB_INTERSTITIAL_ANDROID`, `CAPBITZ_ADMOB_REWARDED_ANDROID` + iOS equivalents).
   2. Create matching products `capbitz_tokens_100`, `capbitz_pro_monthly`, `capbitz_pro_yearly` in **Google Play Console** (7-day trial configured inside Play Console offer).
   3. Add server-to-server Google Play Developer API (`androidpublisher.purchases.*`) receipt validation inside `verifyAndApplyPurchase` ([functions/src/index.ts](functions/src/index.ts)).
   4. Migrate `.env` keys to Firebase Secret Manager (`defineSecret(...)`), set `ENFORCE_APP_CHECK=true`, and register release SHA-256 Play Integrity fingerprints.
