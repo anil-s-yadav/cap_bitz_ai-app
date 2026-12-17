@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -6,8 +7,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../data/datasources/ad_service.dart';
 import '../../data/datasources/app_platform_service.dart';
 import '../blocs/auth/auth_cubit.dart';
+import '../blocs/credits/credits_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import 'first_launch_setup_page.dart';
 import 'google_sign_in_page.dart';
@@ -33,6 +36,8 @@ class _MainShellPageState extends State<MainShellPage> {
   ];
 
   bool _promptedRestart = false;
+  bool _launchAdScheduled = false;
+  bool _sawSetupOrAuthGate = false;
 
   @override
   void initState() {
@@ -61,7 +66,7 @@ class _MainShellPageState extends State<MainShellPage> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: const Text(
-            'A new CapBitz AI update is available on Play Store.',
+            'A new CapBitz update is available on Play Store.',
           ),
           action: SnackBarAction(
             label: 'Update',
@@ -91,21 +96,32 @@ class _MainShellPageState extends State<MainShellPage> {
     );
   }
 
+  Future<void> _maybeShowLaunchAd() async {
+    if (!mounted || !sl.isRegistered<AdService>()) return;
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final creditsState = context.read<CreditsBloc>().state;
+    await sl<AdService>().showLaunchAd(isProActive: creditsState.isProActive);
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<AuthCubit, AuthGateState>(
       builder: (context, authState) {
         if (!authState.isAuthenticated) {
+          _sawSetupOrAuthGate = true;
           return const GoogleSignInPage();
         }
 
         return BlocBuilder<NavigationCubit, NavigationState>(
           builder: (context, navState) {
             if (navState.showCountryLanguageGate) {
+              _sawSetupOrAuthGate = true;
               return const FirstLaunchSetupPage();
             }
 
             if (navState.showOnboardingGate) {
+              _sawSetupOrAuthGate = true;
               return PopScope(
                 canPop: false,
                 onPopInvokedWithResult: (didPop, _) {
@@ -117,6 +133,13 @@ class _MainShellPageState extends State<MainShellPage> {
                 },
                 child: const ModelManagerPage(isFirstLaunch: true),
               );
+            }
+
+            if (!_launchAdScheduled && !_sawSetupOrAuthGate) {
+              _launchAdScheduled = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                unawaited(_maybeShowLaunchAd());
+              });
             }
 
             return PopScope(

@@ -154,7 +154,7 @@ class _VideoPickerViewState extends State<_VideoPickerView> {
                 return Column(
                   children: [
                     _buildTopBar(context),
-                    _buildImportSourceRow(),
+                    _buildImportSourceRow(hasVideos: videos.isNotEmpty),
                     _buildFilterTabs(context, importState.galleryTab),
                     const Divider(height: 1, color: AppColors.divider),
                     Expanded(
@@ -196,59 +196,46 @@ class _VideoPickerViewState extends State<_VideoPickerView> {
     );
   }
 
-  Widget _buildImportSourceRow() {
-    if (!sl.isRegistered<MediaPickerService>()) {
+  Widget _buildChooseVideoButton({
+    required EdgeInsets padding,
+    required double borderRadius,
+  }) {
+    return ElevatedButton.icon(
+      onPressed: _picking ? null : () => _pickMedia(MediaPickSource.gallery),
+      icon: _picking
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : const Icon(Icons.add_circle_outline_rounded, size: 18),
+      label: const Text('Choose Video'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.emerald,
+        foregroundColor: Colors.white,
+        padding: padding,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(borderRadius),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImportSourceRow({required bool hasVideos}) {
+    if (!sl.isRegistered<MediaPickerService>() || !hasVideos) {
       return const SizedBox.shrink();
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: _picking
-                  ? null
-                  : () => _pickMedia(MediaPickSource.gallery),
-              icon: _picking
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.photo_library_rounded, size: 18),
-              label: const Text('Pick from Gallery'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.emerald,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: _picking
-                  ? null
-                  : () => _pickMedia(MediaPickSource.files),
-              icon: const Icon(Icons.folder_open_rounded, size: 18),
-              label: const Text('Browse Files'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
-                ),
-              ),
-            ),
-          ),
-        ],
+      child: SizedBox(
+        width: double.infinity,
+        child: _buildChooseVideoButton(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          borderRadius: 11,
+        ),
       ),
     );
   }
@@ -278,28 +265,14 @@ class _VideoPickerViewState extends State<_VideoPickerView> {
             const Text('Import Your Video', style: AppTextStyles.sheetTitle),
             const SizedBox(height: 6),
             const Text(
-              'Select a reel, vlog, or clip from your Gallery or Files to generate synchronized captions.',
+              'Select a reel, vlog, or clip from your device to generate synchronized captions.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body,
             ),
             const SizedBox(height: 18),
-            ElevatedButton.icon(
-              onPressed: _picking
-                  ? null
-                  : () => _pickMedia(MediaPickSource.gallery),
-              icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
-              label: const Text('Choose Video'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.emerald,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
+            _buildChooseVideoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              borderRadius: 12,
             ),
           ],
         ),
@@ -321,22 +294,27 @@ class _VideoPickerViewState extends State<_VideoPickerView> {
   Widget _buildTopBar(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
+      child: SizedBox(
+        height: 44,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
             ),
-          ),
-          const Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            const Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
@@ -347,17 +325,8 @@ class _VideoPickerViewState extends State<_VideoPickerView> {
                 Text('All Videos', style: AppTextStyles.sheetTitle),
               ],
             ),
-          ),
-          IconButton(
-            tooltip: 'Import from Files',
-            icon: const Icon(
-              Icons.folder_open_rounded,
-              color: AppColors.textSecondary,
-              size: 21,
-            ),
-            onPressed: () => _pickMedia(MediaPickSource.files),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

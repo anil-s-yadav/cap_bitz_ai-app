@@ -46,6 +46,7 @@ class CaptionStyleConfig extends Equatable {
     this.fontSize = 22.0,
     this.textColor = Colors.white,
     this.highlightColor = AppColors.goldBright,
+    this.outlineColor = Colors.black,
     this.hasOutline = true,
     this.hasShadow = true,
     this.backgroundOpacity = 0.78,
@@ -57,12 +58,13 @@ class CaptionStyleConfig extends Equatable {
   final double fontSize;
   final Color textColor;
   final Color highlightColor;
+  final Color outlineColor;
   final bool hasOutline;
   final bool hasShadow;
   final double backgroundOpacity;
   final bool isUppercase;
 
-  /// Normalized vertical position: `0.15` (top) to `0.88` (bottom safe zone).
+  /// Normalized vertical position: `0.04` (top edge) to `0.96` (bottom edge).
   final double verticalPosition;
 
   factory CaptionStyleConfig.forPreset(CaptionPreset preset) {
@@ -119,6 +121,7 @@ class CaptionStyleConfig extends Equatable {
     double? fontSize,
     Color? textColor,
     Color? highlightColor,
+    Color? outlineColor,
     bool? hasOutline,
     bool? hasShadow,
     double? backgroundOpacity,
@@ -130,6 +133,7 @@ class CaptionStyleConfig extends Equatable {
       fontSize: fontSize ?? this.fontSize,
       textColor: textColor ?? this.textColor,
       highlightColor: highlightColor ?? this.highlightColor,
+      outlineColor: outlineColor ?? this.outlineColor,
       hasOutline: hasOutline ?? this.hasOutline,
       hasShadow: hasShadow ?? this.hasShadow,
       backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
@@ -144,6 +148,7 @@ class CaptionStyleConfig extends Equatable {
     fontSize,
     textColor,
     highlightColor,
+    outlineColor,
     hasOutline,
     hasShadow,
     backgroundOpacity,

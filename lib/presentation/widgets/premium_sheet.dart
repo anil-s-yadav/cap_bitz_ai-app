@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/constants/app_constants.dart';
+import '../../core/constants/token_cost_policy.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../blocs/credits/credits_bloc.dart';
 
-/// Full-screen CapBitz Pro & Tokens screen (ready for future Play Billing).
+/// Full-screen CapBitz Pro, Token Pack & Play Billing screen.
 class PremiumSheet extends StatefulWidget {
   const PremiumSheet({super.key});
 
@@ -58,7 +60,12 @@ class _PremiumSheetState extends State<PremiumSheet> {
           SafeArea(
             child: BlocBuilder<CreditsBloc, CreditsState>(
               builder: (context, state) {
-                final planPriceLabel = _yearlySelected ? '₹399/yr' : '₹49/mo';
+                final planPriceLabel = _yearlySelected
+                    ? AppConstants.proYearlyPriceInr
+                    : AppConstants.proMonthlyPriceInr;
+                final selectedProductId = _yearlySelected
+                    ? AppConstants.iapProYearlyId
+                    : AppConstants.iapProMonthlyId;
                 return Column(
                   children: [
                     Padding(
@@ -111,22 +118,63 @@ class _PremiumSheetState extends State<PremiumSheet> {
                         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                         children: [
                           const Text(
-                            'CapBitz Pro & Paid Models',
+                            'CapBitz Pro & Token Packs',
                             style: AppTextStyles.heroTitle,
                           ),
                           const SizedBox(height: 6),
                           Text(
                             state.isProSubscribed
-                                ? 'Pro Subscription Active'
-                                : state.hasTrialAccess
-                                ? 'Pro Trial Active • ${state.trialDaysRemaining} days left'
-                                : 'Upgrade to unlock studio-grade AI production',
+                                ? 'Pro Subscription Active • Ad-Free Unlimited Studio'
+                                : 'Go ad-free with unlimited Bitz AI captions or top up tokens',
                             style: AppTextStyles.bodyMedium.copyWith(
-                              color: state.hasPaidModelAccess
+                              color: state.isProActive
                                   ? AppColors.emeraldBright
                                   : AppColors.goldBright,
                             ),
                           ),
+                          if (state.statusMessage != null) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color:
+                                    (state.statusIsError
+                                            ? AppColors.red
+                                            : AppColors.emerald)
+                                        .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color:
+                                      (state.statusIsError
+                                              ? AppColors.redBright
+                                              : AppColors.emeraldBright)
+                                          .withValues(alpha: 0.52),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    state.statusIsError
+                                        ? Icons.error_outline_rounded
+                                        : Icons.check_circle_outline_rounded,
+                                    color: state.statusIsError
+                                        ? AppColors.redBright
+                                        : AppColors.emeraldBright,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      state.statusMessage!,
+                                      style: AppTextStyles.bodyMedium.copyWith(
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.all(14),
@@ -172,8 +220,8 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                       const SizedBox(height: 2),
                                       Text(
                                         state.isProActive
-                                            ? 'Ad-free HD exports & all Pro AI models unlocked'
-                                            : '+${state.dailyDepositAmount} free credits per day • Watch ads to earn bonus credits',
+                                            ? 'Ad-free HD exports & unlimited Bitz AI captions'
+                                            : '+${state.dailyDepositAmount} free tokens/day • Watch ads (+${TokenCostPolicy.watchAdRewardTokens}) up to ${state.maxDailyAds}x/day',
                                         style: AppTextStyles.caption,
                                       ),
                                     ],
@@ -190,8 +238,8 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                 Expanded(
                                   child: _PlanTile(
                                     title: 'Monthly',
-                                    price: '₹49',
-                                    originalPrice: '₹99',
+                                    price: '₹199',
+                                    originalPrice: '₹399',
                                     discountBadge: '50% OFF',
                                     period: 'per month',
                                     selected: !_yearlySelected,
@@ -203,10 +251,10 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                 Expanded(
                                   child: _PlanTile(
                                     title: 'Yearly',
-                                    price: '₹399',
-                                    originalPrice: '₹799',
+                                    price: '₹1,199',
+                                    originalPrice: '₹2,399',
                                     discountBadge: '50% OFF',
-                                    period: 'per year • ₹33/mo',
+                                    period: 'per year • ₹100/mo',
                                     secondaryBadge: 'BEST VALUE',
                                     selected: _yearlySelected,
                                     onTap: () =>
@@ -215,29 +263,109 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppColors.emerald.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.emerald.withValues(
+                                        alpha: 0.16,
+                                      ),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(
+                                      Icons.bolt_rounded,
+                                      color: AppColors.emeraldBright,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '100 Tokens Pack',
+                                          style: AppTextStyles.rowTitle,
+                                        ),
+                                        SizedBox(height: 2),
+                                        Text(
+                                          'Pay as you go • Tokens never expire',
+                                          style: AppTextStyles.caption,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    onPressed: state.isPurchasing
+                                        ? null
+                                        : () {
+                                            context.read<CreditsBloc>().add(
+                                              const PurchaseProductRequested(
+                                                AppConstants.iapTokens100Id,
+                                              ),
+                                            );
+                                          },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.emerald,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Buy ₹99',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 18),
                           ],
                           _PlanComparisonCard(
                             title: state.isProSubscribed
                                 ? 'Current Plan • CapBitz Pro'
-                                : state.hasTrialAccess
-                                ? 'Current Plan • Pro Trial (${state.trialDaysRemaining}d Left)'
-                                : 'Premium • Everything in Free + Extra',
+                                : 'CapBitz Pro • Everything in Free + More',
                             badge: state.isProActive ? 'ACTIVE' : 'PRO',
                             isPro: true,
                             items: const [
                               _PlanFeatureItem(
-                                icon: Icons.hd_rounded,
-                                text: 'Ad-free & 1080p HD Studio-Level export',
+                                icon: Icons.block_rounded,
+                                text:
+                                    '100% Ad-free studio (no banners, no export ads)',
                               ),
                               _PlanFeatureItem(
                                 icon: Icons.all_inclusive_rounded,
-                                text: 'Unlimited tokens',
+                                text:
+                                    'Unlimited Bitz AI captions & regenerations',
                               ),
                               _PlanFeatureItem(
-                                icon: Icons.auto_awesome_rounded,
-                                text:
-                                    'All AI models • best studio-grade production',
+                                icon: Icons.hd_rounded,
+                                text: '1080p HD Studio-Level export',
                               ),
                               _PlanFeatureItem(
                                 icon: Icons.bolt_rounded,
@@ -245,48 +373,65 @@ class _PremiumSheetState extends State<PremiumSheet> {
                               ),
                               _PlanFeatureItem(
                                 icon: Icons.style_rounded,
-                                text: 'All caption templates unlocked',
+                                text: 'All creator caption templates included',
                               ),
                             ],
                           ),
                           if (!state.isProActive) ...[
                             const SizedBox(height: 14),
-                            const _PlanComparisonCard(
+                            _PlanComparisonCard(
                               title: 'Current Plan • Free',
                               badge: 'ACTIVE',
                               isPro: false,
                               items: [
-                                _PlanFeatureItem(
-                                  icon: Icons.translate_rounded,
-                                  text: 'Multi-language support',
-                                ),
-                                _PlanFeatureItem(
-                                  icon: Icons.campaign_outlined,
-                                  text: 'Includes ads',
-                                ),
-                                _PlanFeatureItem(
-                                  icon: Icons.toll_rounded,
-                                  text: '10 credits per day',
+                                const _PlanFeatureItem(
+                                  icon: Icons.card_giftcard_rounded,
+                                  text:
+                                      '${AppConstants.starterFreeTokens} starter tokens + ${AppConstants.dailyCreditDeposit} daily free',
                                 ),
                                 _PlanFeatureItem(
                                   icon: Icons.play_circle_outline_rounded,
-                                  text: 'Earn credits by watching ads',
+                                  text:
+                                      'Earn +${TokenCostPolicy.watchAdRewardTokens} tokens per ad (up to ${state.maxDailyAds} ads/day)',
                                 ),
-                                _PlanFeatureItem(
-                                  icon: Icons.memory_rounded,
-                                  text: '2 standard AI models',
+                                const _PlanFeatureItem(
+                                  icon: Icons.translate_rounded,
+                                  text:
+                                      'Multi-language Bitz AI & instant translate',
                                 ),
-                                _PlanFeatureItem(
-                                  icon: Icons.movie_creation_outlined,
-                                  text: 'Maximum 10 exports per day',
+                                const _PlanFeatureItem(
+                                  icon: Icons.campaign_outlined,
+                                  text: 'Includes ads',
                                 ),
-                                _PlanFeatureItem(
-                                  icon: Icons.subtitles_outlined,
-                                  text: 'Selected templates',
+                                const _PlanFeatureItem(
+                                  icon: Icons.hd_rounded,
+                                  text: '1080p HD export & creator templates',
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
+                            Center(
+                              child: TextButton.icon(
+                                onPressed: state.isPurchasing
+                                    ? null
+                                    : () => context.read<CreditsBloc>().add(
+                                        const RestorePurchasesRequested(),
+                                      ),
+                                icon: const Icon(
+                                  Icons.restore_rounded,
+                                  size: 17,
+                                  color: AppColors.textSecondary,
+                                ),
+                                label: const Text(
+                                  'Restore Purchases',
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
@@ -339,26 +484,40 @@ class _PremiumSheetState extends State<PremiumSheet> {
                               children: [
                                 Expanded(
                                   child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      context.read<CreditsBloc>().add(
-                                        const ClaimBonusAdCreditsRequested(),
-                                      );
-                                      ScaffoldMessenger.maybeOf(
-                                        context,
-                                      )?.showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            '+5 bonus tokens added to your balance',
+                                    onPressed:
+                                        state.isWatchingAd ||
+                                            state.isPurchasing ||
+                                            state.remainingAdsToday <= 0
+                                        ? null
+                                        : () {
+                                            context.read<CreditsBloc>().add(
+                                              const ClaimBonusAdCreditsRequested(),
+                                            );
+                                          },
+                                    icon: state.isWatchingAd
+                                        ? const SizedBox(
+                                            width: 15,
+                                            height: 15,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.goldBright,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.play_circle_outline_rounded,
+                                            size: 18,
+                                            color: AppColors.goldBright,
                                           ),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.play_circle_outline_rounded,
-                                      size: 18,
-                                      color: AppColors.goldBright,
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        state.remainingAdsToday <= 0
+                                            ? 'Ad Limit'
+                                            : '+${TokenCostPolicy.watchAdRewardTokens} Tokens',
+                                        maxLines: 1,
+                                        softWrap: false,
+                                      ),
                                     ),
-                                    label: const Text('+5 Tokens'),
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: AppColors.goldBright,
                                       side: const BorderSide(
@@ -375,21 +534,15 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                 Expanded(
                                   flex: 2,
                                   child: ElevatedButton(
-                                    onPressed: () {
-                                      final messenger =
-                                          ScaffoldMessenger.maybeOf(context);
-                                      context.read<CreditsBloc>().add(
-                                        const ActivateProPlanRequested(),
-                                      );
-                                      Navigator.of(context).pop();
-                                      messenger?.showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Google Play Billing will connect here soon — all features are unlocked for now!',
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                    onPressed: state.isPurchasing
+                                        ? null
+                                        : () {
+                                            context.read<CreditsBloc>().add(
+                                              PurchaseProductRequested(
+                                                selectedProductId,
+                                              ),
+                                            );
+                                          },
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppColors.gold,
                                       foregroundColor: AppColors.onAccent,
@@ -398,13 +551,27 @@ class _PremiumSheetState extends State<PremiumSheet> {
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
-                                    child: Text(
-                                      'Get Pro • $planPriceLabel',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                      ),
-                                    ),
+                                    child: state.isPurchasing
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.2,
+                                              color: AppColors.onAccent,
+                                            ),
+                                          )
+                                        : FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              'Get Pro • $planPriceLabel',
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                          ),
                                   ),
                                 ),
                               ],

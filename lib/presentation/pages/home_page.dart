@@ -12,20 +12,20 @@ import '../../core/utils/duration_formatter.dart';
 import '../../data/datasources/caption_templates_catalog.dart';
 import '../../domain/entities/caption_project.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
-// Phase 1 Cloud ASR Free mode (keep Phase 2/3 & local model imports preserved):
-// import '../blocs/credits/credits_bloc.dart';
+import '../blocs/credits/credits_bloc.dart';
+// Phase 2/3 Cloud ASR replaces local GGML model manager:
 // import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/navigation/navigation_cubit.dart';
 import '../blocs/projects/projects_bloc.dart';
 import '../blocs/settings/settings_bloc.dart';
-// import '../widgets/active_model_pill.dart';
+import '../widgets/ad_banner_strip.dart';
 import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/mock_video_canvas.dart';
-// import '../widgets/notifications_sheet.dart';
-// import '../widgets/premium_sheet.dart';
+import '../widgets/notifications_sheet.dart';
+import '../widgets/premium_sheet.dart';
 import '../widgets/project_thumbnail.dart';
-// import '../widgets/tokens_usage_sheet.dart';
-// import '../widgets/top_bar_right_actions.dart';
+import '../widgets/tokens_usage_sheet.dart';
+import '../widgets/top_bar_right_actions.dart';
 import 'caption_editor_page.dart';
 import 'caption_templates_page.dart';
 // import 'model_manager_page.dart';
@@ -40,8 +40,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  static const int _heroSlideCount = 2;
-  static const int _initialHeroPage = _heroSlideCount * 1000;
+  static const int _initialHeroPage = 6000;
   static const Duration _autoSlideInterval = Duration(seconds: 3);
   static const Duration _autoSlideDuration = Duration(milliseconds: 550);
 
@@ -152,6 +151,8 @@ class _HomePageState extends State<HomePage> {
                 _buildCaptionTemplatesSection(),
                 const SizedBox(height: 22),
                 _buildRecentProjectsSection(),
+                const SizedBox(height: 16),
+                const Center(child: AdBannerStrip()),
               ]),
             ),
           ),
@@ -164,6 +165,7 @@ class _HomePageState extends State<HomePage> {
     final defaultLangCode = context.select(
       (SettingsBloc b) => b.state.defaultLanguageCode,
     );
+    final isPro = context.select((CreditsBloc b) => b.state.isProActive);
     final selectedLang = WhisperLanguages.byCode(defaultLangCode);
     final slides = [
       _HeroSlideData(
@@ -171,7 +173,7 @@ class _HomePageState extends State<HomePage> {
         titleAccent: 'Bitz AI',
         titleSuffix: ' Captions\nfor Any Video',
         subtitle: selectedLang.code == 'auto'
-            ? 'Transcribe & style Reels with studio accuracy'
+            ? 'Transcribe & style Reels in seconds'
             : 'Tailored for ${selectedLang.name} video subtitles',
         ctaLabel: 'Import Video',
         badgeTag: 'Bitz AI',
@@ -218,10 +220,37 @@ class _HomePageState extends State<HomePage> {
         icon: Icons.auto_awesome_rounded,
         onTap: () => _openCaptionTemplates(),
       ),
-      /* Phase 2/3 Pro Trial & Buy Premium hero slides preserved for restore:
-      _HeroSlideData(titlePrefix: 'Pro Trial ', ... onTap: _openModelManager),
-      if (!isPro) _HeroSlideData(titlePrefix: 'Buy ', titleAccent: 'Premium', ...),
-      */
+      if (!isPro)
+        _HeroSlideData(
+          titlePrefix: 'Go Ad-Free ',
+          titleAccent: 'CapBitz',
+          titleSuffix: '\nPro Unlimited',
+          subtitle: 'Zero ads, unlimited tokens & 1080p HD exports',
+          ctaLabel: 'Go Pro',
+          badgeTag: 'VIP Gold',
+          accentColor: AppColors.goldBright,
+          headerGlowColor: AppColors.heroGoldTop,
+          cardTintColor: AppColors.gold.withValues(alpha: 0.12),
+          cardShadows: [
+            BoxShadow(
+              color: AppColors.gold.withValues(alpha: 0.42),
+              blurRadius: 56,
+              spreadRadius: 8,
+            ),
+            BoxShadow(
+              color: const Color(0xFFFFE082).withValues(alpha: 0.18),
+              blurRadius: 28,
+              spreadRadius: 2,
+            ),
+          ],
+          ctaBackgroundColor: AppColors.gold.withValues(alpha: 0.20),
+          ctaBorderColor: AppColors.goldBright.withValues(alpha: 0.78),
+          ctaTextColor: const Color(0xFFFFE082),
+          badgeGradient: AppColors.goldBadgeGradient,
+          badgeIconColor: AppColors.onAccent,
+          icon: Icons.workspace_premium_rounded,
+          onTap: () => PremiumSheet.show(context),
+        ),
     ];
 
     final activeHeroIndex = _heroPage.clamp(0, slides.length - 1);
@@ -335,40 +364,53 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfacePill,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(
-                              Icons.cloud_done_outlined,
-                              size: 15,
-                              color: AppColors.emeraldBright,
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Bitz AI • Studio',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                      Tooltip(
+                        message: 'CapBitz',
+                        child: Container(
+                          height: 40,
+                          padding: isPro
+                              ? const EdgeInsets.symmetric(horizontal: 12)
+                              : EdgeInsets.zero,
+                          width: isPro ? null : 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfacePill,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.closed_caption_rounded,
+                                size: 20,
+                                color: AppColors.emeraldBright,
                               ),
-                            ),
-                          ],
+                              if (isPro) ...[
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'CapBitz',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                       const Spacer(),
-                      /* Phase 2/3 Model, Tokens & Premium top pills preserved for restore:
-                      ActiveModelPill(...), TokensPill(...), TopBarRightActions(...)
-                      */
+                      if (!isPro) ...[
+                        TokensPill(onTap: () => TokensUsageSheet.show(context)),
+                        const SizedBox(width: 6),
+                      ],
+                      TopBarRightActions(
+                        onNotificationsTap: () =>
+                            NotificationsSheet.show(context),
+                        onPremiumTap: () => PremiumSheet.show(context),
+                      ),
                     ],
                   ),
                 ),

@@ -82,7 +82,7 @@ class _LanguagePickerSheetState extends State<LanguagePickerSheet> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Changes captions & templates only.',
+                          'Transcribes speech or translates captions into your selected language.',
                           style: AppTextStyles.caption.copyWith(
                             color: AppColors.emeraldBright,
                           ),

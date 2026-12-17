@@ -170,7 +170,7 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                             ),
                             SizedBox(width: 6),
                             Text(
-                              'CapBitz AI',
+                              'CapBitz',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
@@ -203,7 +203,7 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                           children: const [
                             TextSpan(text: 'Welcome to '),
                             TextSpan(
-                              text: 'CapBitz AI',
+                              text: 'CapBitz',
                               style: TextStyle(color: AppColors.emeraldBright),
                             ),
                           ],
@@ -211,7 +211,7 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Pick your country and default video subtitle language to tailor templates, fonts, and AI models.',
+                        'Pick your country and default video subtitle language to tailor templates and captions.',
                         style: AppTextStyles.body,
                       ),
                       const SizedBox(height: 20),

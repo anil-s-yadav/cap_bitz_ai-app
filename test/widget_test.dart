@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:cap_bitz/core/constants/app_constants.dart';
 import 'package:cap_bitz/core/di/injection_container.dart';
+import 'package:cap_bitz/data/datasources/ad_service.dart';
 import 'package:cap_bitz/domain/entities/caption_cue.dart';
 import 'package:cap_bitz/domain/entities/caption_project.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:cap_bitz/main.dart';
 import 'package:cap_bitz/presentation/blocs/caption_editor/caption_editor_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/credits/credits_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/export/export_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/model_manager/model_manager_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/projects/projects_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/processing/processing_bloc.dart';
@@ -14,6 +17,9 @@ import 'package:cap_bitz/presentation/blocs/settings/settings_bloc.dart';
 import 'package:cap_bitz/presentation/pages/caption_editor_page.dart';
 import 'package:cap_bitz/presentation/pages/model_manager_page.dart';
 import 'package:cap_bitz/presentation/pages/processing_page.dart';
+import 'package:cap_bitz/presentation/widgets/caption_overlay_renderer.dart';
+import 'package:cap_bitz/presentation/widgets/export_bottom_sheet.dart';
+import 'package:cap_bitz/presentation/widgets/top_bar_right_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,16 +58,22 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    // Phase 1 Hero & Top Bar: Bitz AI • Studio pill, no Tokens/Premium/local-model clutter
-    expect(find.text('Bitz AI • Studio'), findsOneWidget);
-    expect(find.text('Tokens'), findsNothing);
-    expect(find.text('Premium'), findsNothing);
+    // Phase 2+3 Hero & Top Bar: compact CapBitz brand badge + 40px Tokens pill + Bell + Go Pro
+    expect(find.byTooltip('CapBitz'), findsOneWidget);
+    expect(find.text('Tokens'), findsOneWidget);
+    expect(find.text('20'), findsOneWidget);
+    expect(find.text('Go Pro'), findsOneWidget);
     expect(find.text('Base Q5'), findsNothing);
-    expect(find.text('5 Tokens'), findsNothing);
     expect(find.text('Bitz AI'), findsWidgets);
+    // Verify top-bar Tokens, bell, and Go Pro render at full 1.0x size (40 px, never shrunk)
+    expect(tester.getRect(find.byType(TokensPill)).height, closeTo(40.0, 0.5));
+    expect(
+      tester.getRect(find.byType(TopBarRightActions)).height,
+      closeTo(40.0, 0.5),
+    );
     expect(tester.takeException(), isNull);
 
-    // Home screen renders 2 Phase 1 slides (Auto Bitz AI Captions + Creator Templates)
+    // Home screen renders 3 slides (Auto Bitz AI Captions, Creator Templates, Go Ad-Free Pro)
     expect(find.text('Import Video'), findsNWidgets(2));
     expect(find.text('Templates'), findsOneWidget);
     expect(find.text('🔥 Recent Projects'), findsOneWidget);
@@ -70,12 +82,29 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('Explore Styles'), findsOneWidget);
-    expect(find.text('Go Premium'), findsNothing);
 
-    // Loops seamlessly back to Slide 1 (Auto AI Captions)
+    // Slide 3 (Go Ad-Free CapBitz Pro Unlimited)
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Go Pro'), findsNWidgets(2));
+
+    // Loops seamlessly back to Slide 1
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('Import Video'), findsNWidgets(2));
+
+    // Tokens pill opens Tokens & Usage sheet with Watch Ad (+5) & daily cap indicator
+    await tester.tap(find.text('Tokens'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tokens & Usage Guide'), findsOneWidget);
+    expect(find.text('20 Tokens Remaining'), findsOneWidget);
+    expect(find.text('10/10 Ads Left Today'), findsOneWidget);
+    await tester.tap(find.text('Watch Ad (+5)'));
+    await tester.pumpAndSettle();
+    expect(find.text('25 Tokens Remaining'), findsOneWidget);
+    expect(find.text('9/10 Ads Left Today'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.text('🔥 Caption Template'),
@@ -101,11 +130,13 @@ void main() {
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
 
-    // Switch to Settings tab -> shows BITZ AI header & hides Pro/Token/Model cards
+    // Switch to Settings tab -> shows FREE plan badge, Upgrade CTA, Token balance & Restore Purchases
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('BITZ AI'), findsOneWidget);
-    expect(find.text('Upgrade'), findsNothing);
+    expect(find.text('FREE'), findsOneWidget);
+    expect(find.text('Upgrade'), findsOneWidget);
+    expect(find.text('25 Tokens Remaining'), findsOneWidget);
+    expect(find.text('Tokens & Usage Guide'), findsOneWidget);
     expect(find.text('AI Speech Models'), findsNothing);
 
     final settingsScrollable = find
@@ -170,6 +201,9 @@ void main() {
     await tester.tap(find.text('Import Video').last);
     await tester.pumpAndSettle();
     expect(find.text('All Videos'), findsOneWidget);
+    expect(find.byTooltip('Import from Files'), findsNothing);
+    expect(find.text('Pick from Gallery'), findsNothing);
+    expect(find.text('Browse Files'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('00:49'));
@@ -179,7 +213,7 @@ void main() {
     expect(find.text('Bitz AI Captions'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Spoken Language'));
+    await tester.tap(find.text('Subtitle Language'));
     await tester.pumpAndSettle();
     expect(find.text('Hindi'), findsOneWidget);
     await tester.tap(find.text('Hindi'));
@@ -195,9 +229,9 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(find.text('Export'), findsOneWidget);
-    // Phase 1 Bitz AI is free for all and consumes 0 tokens
+    // 00:49 clip deducts 5 tokens (20 -> 15) on Free tier
     expect(find.text('Bitz AI'), findsOneWidget);
-    expect(sl<CreditsBloc>().state.credits, 20);
+    expect(sl<CreditsBloc>().state.credits, 15);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Styles'));
@@ -206,15 +240,20 @@ void main() {
 
     await tester.tap(find.text('Customize'));
     await tester.pumpAndSettle();
-    expect(find.text('Vertical Safe Position'), findsOneWidget);
+    expect(find.text('Vertical Position'), findsOneWidget);
 
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(find.text('Export Captioned Video'), findsOneWidget);
+    expect(
+      find.text('Free exports show a short ad • Go Pro for ad-free HD'),
+      findsOneWidget,
+    );
     expect(find.text('Export to Gallery'), findsOneWidget);
 
     await tester.tap(find.text('Export to Gallery'));
     await tester.pump();
+    expect((sl<AdService>() as FakeAdService).exportInterstitialsShown, 1);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('Saved to Device Gallery!'), findsOneWidget);
@@ -253,7 +292,7 @@ void main() {
 
       expect(find.text('AI Speech Models'), findsOneWidget);
       expect(
-        find.text('1-Month Free Trial Active (30 days left)'),
+        find.text('Upgrade to CapBitz Pro for ad-free unlimited access'),
         findsOneWidget,
       );
       await tester.scrollUntilVisible(
@@ -367,6 +406,83 @@ void main() {
   );
 
   testWidgets(
+    'Selecting a template preserves user default language instead of forcing English on Generate screen',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const CapBitzApp());
+      await tester.pumpAndSettle();
+
+      // Leave default Auto-Detect selected and enter Home.
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('🔥 Caption Template'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('View more').first);
+      await tester.pumpAndSettle();
+
+      // Pick an English-sample template ('Active Word Pop') -> Use -> pick English-tagged vid_2 (00:34) -> Next.
+      await tester.tap(find.text('Active Word Pop').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Use in My Video'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('00:34'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Generate Captions'), findsOneWidget);
+      expect(find.text('Subtitle Language'), findsOneWidget);
+      expect(find.text('Auto-Detect'), findsOneWidget);
+      expect(find.text('English • English'), findsNothing);
+      expect(find.text('Active Word'), findsOneWidget);
+
+      // Go back to Templates, switch default language to Hindi, re-select Active Word Pop -> Hindi is shown.
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Hindi');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ListTile),
+          matching: find.text('Hindi'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Showing Hindi subtitle samples.'), findsOneWidget);
+
+      // Card 0 is Hindi & Indic Pro; card 1 is Active Word Pop (English sample).
+      await tester.tap(find.text('Use').at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('00:34'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Generate Captions'), findsOneWidget);
+      expect(find.text('Hindi • हिंदी'), findsOneWidget);
+      expect(find.text('Active Word'), findsOneWidget);
+      expect(find.text('English • English'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Regenerate in Editor shows duration-based token cost and deducts respective tokens',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -404,9 +520,8 @@ void main() {
         sceneKind: MockSceneKind.techPodcast,
       );
 
-      // End 30-day trial so Free-tier duration token billing is active.
-      final creditsBloc = sl<CreditsBloc>()
-        ..add(const ToggleTrialSimulationRequested());
+      // Free-tier duration token billing starts at 20 starter tokens.
+      final creditsBloc = sl<CreditsBloc>();
       await tester.pump();
       expect(creditsBloc.state.credits, 20);
       expect(creditsBloc.state.isProActive, isFalse);
@@ -432,27 +547,281 @@ void main() {
 
       await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
-      expect(find.text('Re-transcribe Audio in Hindi'), findsOneWidget);
+      expect(find.text('Translate Captions to Hindi'), findsOneWidget);
+      expect(
+        find.text('Re-transcribe Audio in Hindi (10 Tokens)'),
+        findsOneWidget,
+      );
 
-      await tester.tap(find.text('Re-transcribe Audio in Hindi'));
+      // Change Hindi -> English and translate existing captions instantly (0 tokens)
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('English').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Translate Captions to English'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Translate Captions to English'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Translate Captions to English'));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.text('Captions translated to English'), findsOneWidget);
+      expect(creditsBloc.state.credits, 20);
+
+      // Re-transcribe Audio in English deducts 10 tokens (20 -> 10) for 20-min project
+      await tester.ensureVisible(
+        find.text('Re-transcribe Audio in English (10 Tokens)'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Re-transcribe Audio in English (10 Tokens)'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      // Phase 1 Cloud AI is free for all (0 tokens deducted)
-      expect(creditsBloc.state.credits, 20);
+      expect(creditsBloc.state.credits, 10);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('Processing failure automatically refunds charged tokens', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'Caption overlay scales proportionally between small and fullscreen editor preview at the same 14 px setting',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-    /* Phase 2/3 Watch Ad (+5) sheet gate test (Uncomment when restoring Tokens UI):
+      final project = CaptionProject(
+        id: 'proj_scale_check',
+        title: 'Preview Scale Parity',
+        videoPath: '/nonexistent/preview_scale.mp4',
+        durationMs: 35000,
+        width: 1080,
+        height: 1920,
+        languageCode: 'hi',
+        density: CaptionDensity.shortFormReels,
+        modelId: 'cloud-gemini-3.5',
+        cues: const [
+          CaptionCue(
+            id: 'c1',
+            startMs: 0,
+            endMs: 4000,
+            text: 'यानि ये कोई डिफेक्ट नहीं',
+            words: [
+              WordTiming(word: 'यानि', startMs: 0, endMs: 800),
+              WordTiming(word: 'ये', startMs: 800, endMs: 1400),
+              WordTiming(word: 'कोई', startMs: 1400, endMs: 2000),
+              WordTiming(word: 'डिफेक्ट', startMs: 2000, endMs: 3000),
+              WordTiming(word: 'नहीं', startMs: 3000, endMs: 4000),
+            ],
+          ),
+        ],
+        style: CaptionStyleConfig.forPreset(
+          CaptionPreset.pillBackground,
+        ).copyWith(fontSize: 14.0, verticalPosition: 0.80),
+        lastEdited: DateTime.now(),
+        sceneKind: MockSceneKind.stormyPowerline,
+      );
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: sl<CreditsBloc>()),
+            BlocProvider<ModelManagerBloc>.value(
+              value: sl<ModelManagerBloc>()..add(const LoadModelsRequested()),
+            ),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<SettingsBloc>.value(value: sl<SettingsBloc>()),
+            BlocProvider<CaptionEditorBloc>(
+              create: (_) =>
+                  sl<CaptionEditorBloc>()..add(EditorProjectLoaded(project)),
+            ),
+          ],
+          child: const MaterialApp(home: CaptionEditorPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final smallOverlayFinder = find.byType(CaptionOverlayRenderer).first;
+      final smallWidth = tester.getSize(smallOverlayFinder).width;
+      final smallFontSize = tester
+          .widget<Text>(
+            find.descendant(
+              of: smallOverlayFinder,
+              matching: find.text('डिफेक्ट'),
+            ),
+          )
+          .style!
+          .fontSize!;
+
+      // Switch to expanded/fullscreen preview while keeping fontSize == 14 px.
+      await tester.tap(find.byTooltip('Toggle Fullscreen Preview'));
+      await tester.pumpAndSettle();
+
+      final fullOverlayFinder = find.byType(CaptionOverlayRenderer).first;
+      final fullWidth = tester.getSize(fullOverlayFinder).width;
+      final fullFontSize = tester
+          .widget<Text>(
+            find.descendant(
+              of: fullOverlayFinder,
+              matching: find.text('डिफेक्ट'),
+            ),
+          )
+          .style!
+          .fontSize!;
+
+      expect(fullWidth, greaterThan(smallWidth));
+      expect(smallFontSize, lessThan(10.0));
+      expect(fullFontSize, greaterThan(smallFontSize * 1.4));
+      // Rendered font size tracks the video preview width ratio proportionally.
+      expect(
+        smallFontSize / fullFontSize,
+        closeTo(smallWidth / fullWidth, 0.02),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Editor supports transport audio mute, expandable timeline zoom, 10 px font, outside safe-zone vertical position, and custom color pickers',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final project = CaptionProject(
+        id: 'proj_editor_upgrades',
+        title: 'Editor Controls Upgrade',
+        videoPath: '/nonexistent/editor_upgrade.mp4',
+        durationMs: 30000,
+        width: 1080,
+        height: 1920,
+        languageCode: 'hi',
+        density: CaptionDensity.shortFormReels,
+        modelId: 'cloud-gemini-3.5',
+        cues: const [
+          CaptionCue(
+            id: 'c1',
+            startMs: 0,
+            endMs: 3000,
+            text: 'पहला टेस्ट कैप्शन',
+            words: [
+              WordTiming(word: 'पहला', startMs: 0, endMs: 1000),
+              WordTiming(word: 'टेस्ट', startMs: 1000, endMs: 2000),
+              WordTiming(word: 'कैप्शन', startMs: 2000, endMs: 3000),
+            ],
+          ),
+        ],
+        style: CaptionStyleConfig.forPreset(CaptionPreset.pillBackground),
+        lastEdited: DateTime.now(),
+        sceneKind: MockSceneKind.stormyPowerline,
+      );
+
+      final editorBloc = sl<CaptionEditorBloc>()
+        ..add(EditorProjectLoaded(project));
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: sl<CreditsBloc>()),
+            BlocProvider<ModelManagerBloc>.value(
+              value: sl<ModelManagerBloc>()..add(const LoadModelsRequested()),
+            ),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<SettingsBloc>.value(value: sl<SettingsBloc>()),
+            BlocProvider<CaptionEditorBloc>.value(value: editorBloc),
+          ],
+          child: const MaterialApp(home: CaptionEditorPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Audio mute control moved to transport row (next to Undo/Redo), not timeline left column.
+      expect(find.text('Turn off'), findsNothing);
+      await tester.tap(find.byTooltip('Mute Audio'));
+      await tester.pumpAndSettle();
+      expect(editorBloc.state.isMuted, isTrue);
+      expect(find.byTooltip('Unmute Audio'), findsOneWidget);
+
+      // Expand timeline horizontally and verify track width increases proportionally.
+      expect(find.text('1.0x'), findsOneWidget);
+      final baseTrackWidth = tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byType(SingleChildScrollView).first,
+                  matching: find.byType(SizedBox),
+                )
+                .first,
+          )
+          .width;
+
+      await tester.tap(find.byTooltip('Zoom In Timeline'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.5x'), findsOneWidget);
+      final zoomedTrackWidth = tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byType(SingleChildScrollView).first,
+                  matching: find.byType(SizedBox),
+                )
+                .first,
+          )
+          .width;
+      expect(zoomedTrackWidth, closeTo(baseTrackWidth * 1.5, 1.0));
+
+      await tester.tap(find.byTooltip('Zoom Out Timeline'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.0x'), findsOneWidget);
+
+      // Open Customize tab and verify 10 px min font & outside-safe-zone vertical bounds.
+      await tester.tap(find.text('Customize'));
+      await tester.pumpAndSettle();
+      final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
+      expect(sliders[0].min, 10.0); // Font Size min 10 px
+      expect(sliders[1].min, lessThan(0.14)); // Vertical above top safe zone
+      expect(
+        sliders[1].max,
+        greaterThan(0.86),
+      ); // Vertical below bottom safe zone
+
+      editorBloc.add(
+        EditorStyleConfigUpdated(
+          project.style.copyWith(fontSize: 10.0, verticalPosition: 0.04),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('10 px'), findsOneWidget);
+      expect(find.text('Top Edge'), findsOneWidget);
+
+      // Test custom Color Picker for Text, Highlight, and Outline Color.
+      for (final tip in [
+        'Pick Text Color',
+        'Pick Highlight Color',
+        'Pick Outline Color',
+      ]) {
+        await tester.ensureVisible(find.byTooltip(tip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(tip));
+        await tester.pumpAndSettle();
+        expect(find.text('Apply Color'), findsOneWidget);
+        await tester.tap(find.text('Apply Color'));
+        await tester.pumpAndSettle();
+      }
+
+      // Picking Outline Color enables Outline cleanly without throwing overflow/layout errors.
+      expect(editorBloc.state.project!.style.hasOutline, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Insufficient tokens opens Watch Ad (+5) gate and processing failure auto-refunds tokens',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final tmpVideo = File(
         '${Directory.systemTemp.path}/capbitz_refund_${DateTime.now().microsecondsSinceEpoch}.mp4',
       )..writeAsBytesSync(const [0, 1, 2, 3]);
@@ -469,7 +838,7 @@ void main() {
         height: 1920,
         languageCode: 'hi',
         density: CaptionDensity.shortFormReels,
-        modelId: 'base-q5_0',
+        modelId: 'cloud-gemini-3.5',
         cues: const [
           CaptionCue(
             id: 'c1',
@@ -483,56 +852,87 @@ void main() {
         lastEdited: DateTime.now(),
         sceneKind: MockSceneKind.techPodcast,
       );
-      ...
+
+      await configureTestDependencies(
+        walletService: FakeWalletService(credits: 5),
+      );
+      final creditsBloc = sl<CreditsBloc>();
+      await tester.pumpAndSettle();
+      expect(creditsBloc.state.credits, 5);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: creditsBloc),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<SettingsBloc>.value(value: sl<SettingsBloc>()),
+            BlocProvider<CaptionEditorBloc>(
+              create: (_) =>
+                  sl<CaptionEditorBloc>()..add(EditorProjectLoaded(project)),
+            ),
+          ],
+          child: const MaterialApp(home: CaptionEditorPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.text('Re-transcribe Audio in Hindi (10 Tokens)'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Re-transcribe Audio in Hindi (10 Tokens)'));
+      await tester.pumpAndSettle();
+
+      // Opens Tokens & Usage Guide sheet showing deficit and Watch Ad (+5) CTA.
+      expect(
+        find.text('Need 10 tokens for 10 – 30 mins video (5 more required).'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Watch Ad (+5)'));
       await tester.pumpAndSettle();
       expect(creditsBloc.state.credits, 10);
-      */
 
-    final creditsBloc = sl<CreditsBloc>()
-      ..add(const ToggleTrialSimulationRequested())
-      ..add(const SpendCreditsRequested(10));
-    await tester.pump();
-    expect(creditsBloc.state.credits, 10);
+      // Processing failure automatically refunds spent tokens.
+      final silentVideo = MockSeedData.galleryVideos().firstWhere(
+        (v) => !v.hasAudioTrack,
+      );
+      creditsBloc.add(const SpendCreditsRequested(5));
+      await tester.pump();
+      expect(creditsBloc.state.credits, 5);
 
-    // Processing failure automatically refunds spent tokens
-    final silentVideo = MockSeedData.galleryVideos().firstWhere(
-      (v) => !v.hasAudioTrack,
-    );
-    creditsBloc.add(const SpendCreditsRequested(5));
-    await tester.pump();
-    expect(creditsBloc.state.credits, 5);
-
-    await tester.pumpWidget(
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<CreditsBloc>.value(value: creditsBloc),
-          BlocProvider<ModelManagerBloc>.value(value: sl<ModelManagerBloc>()),
-          BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
-          BlocProvider<ProcessingBloc>(
-            create: (_) => sl<ProcessingBloc>()
-              ..add(
-                StartProcessingRequested(
-                  video: silentVideo,
-                  languageCode: 'en',
-                  density: CaptionDensity.shortFormReels,
-                  preset: CaptionPreset.activeWordHighlight,
-                  modelId: 'base-q5_0',
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: creditsBloc),
+            BlocProvider<ModelManagerBloc>.value(value: sl<ModelManagerBloc>()),
+            BlocProvider<ProjectsBloc>.value(value: sl<ProjectsBloc>()),
+            BlocProvider<ProcessingBloc>(
+              create: (_) => sl<ProcessingBloc>()
+                ..add(
+                  StartProcessingRequested(
+                    video: silentVideo,
+                    languageCode: 'en',
+                    density: CaptionDensity.shortFormReels,
+                    preset: CaptionPreset.activeWordHighlight,
+                    modelId: 'cloud-gemini-3.5',
+                  ),
                 ),
-              ),
-          ),
-        ],
-        child: const MaterialApp(home: ProcessingPage(chargedTokens: 5)),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Your 5 tokens were refunded automatically.'),
-      findsOneWidget,
-    );
-    expect(creditsBloc.state.credits, 10);
-  });
+            ),
+          ],
+          child: const MaterialApp(home: ProcessingPage(chargedTokens: 5)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your 5 tokens were refunded automatically.'),
+        findsOneWidget,
+      );
+      expect(creditsBloc.state.credits, 10);
+    },
+  );
 
   testWidgets(
     'Personalizes Home and Templates in selected Hinglish subtitle language while app stays English',
@@ -629,7 +1029,7 @@ void main() {
 
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Bitz AI • Studio'), findsOneWidget);
+      expect(find.byTooltip('CapBitz'), findsOneWidget);
 
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
@@ -637,7 +1037,7 @@ void main() {
 
       await tester.tap(find.text('Sign Out'));
       await tester.pumpAndSettle();
-      expect(find.text('Sign out of CapBitz AI?'), findsOneWidget);
+      expect(find.text('Sign out of CapBitz?'), findsOneWidget);
 
       await tester.tap(find.text('Sign Out').last);
       await tester.pumpAndSettle();
@@ -646,9 +1046,8 @@ void main() {
     },
   );
 
-  /* Phase 2/3 Widget Tests (Uncomment when restoring Ads/Tokens/Pro UI):
   testWidgets(
-    'Pro trial and subscribed Pro users see no Upgrade CTA until trial expires',
+    'Free users see Upgrade & ads until buying 100 Tokens Pack or Pro, then become Ad-Free Unlimited',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -660,27 +1059,45 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      // Active 30-day Free Trial behaves as Pro (no Upgrade banner in Settings).
+      // Free user sees Upgrade banner and Token card on Settings.
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('PRO TRIAL • 30D LEFT'), findsOneWidget);
-      expect(find.text('Upgrade'), findsNothing);
-      expect(find.text('Unlimited Tokens (Pro Trial)'), findsOneWidget);
-
-      // Once trial expires, Upgrade and token prompts appear cleanly.
-      sl<CreditsBloc>().add(const ToggleTrialSimulationRequested());
-      await tester.pumpAndSettle();
-      expect(find.text('FREE PLAN'), findsOneWidget);
+      expect(find.text('FREE'), findsOneWidget);
       expect(find.text('Upgrade'), findsOneWidget);
+      expect(find.text('50% OFF • ₹199/mo'), findsOneWidget);
+      expect(find.text('20 Tokens Remaining'), findsOneWidget);
 
       await tester.tap(find.text('Upgrade'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Get Pro'));
+      expect(find.text('₹199'), findsOneWidget);
+      expect(find.text('₹1,199'), findsOneWidget);
+      expect(find.text('100 Tokens Pack'), findsOneWidget);
+
+      // Buy 100 Tokens Pack -> wallet increases 20 -> 120.
+      await tester.tap(find.text('Buy ₹99'));
+      await tester.pumpAndSettle();
+      expect(find.text('120 Tokens Available'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Restore Purchases'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Restore Purchases'), findsOneWidget);
+
+      // Buy Pro Yearly -> unlocks Ad-Free Unlimited Pro.
+      await tester.tap(find.text('Get Pro • ₹1,199/yr'));
+      await tester.pumpAndSettle();
+      expect(sl<CreditsBloc>().state.isProActive, isTrue);
+      expect(sl<CreditsBloc>().state.proPlanId, AppConstants.iapProYearlyId);
+
+      await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
 
-      expect(find.text('PRO MEMBER'), findsOneWidget);
+      expect(find.text('CAPBITZ PRO'), findsOneWidget);
       expect(find.text('Upgrade'), findsNothing);
-      expect(find.text('50% OFF Launch Offer'), findsNothing);
+      expect(find.text('50% OFF • ₹199/mo'), findsNothing);
       expect(find.text('Unlimited Tokens (Pro Active)'), findsOneWidget);
 
       await tester.tap(find.text('Unlimited Tokens (Pro Active)'));
@@ -691,15 +1108,48 @@ void main() {
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
 
-      // Home reflects Pro state: Unlimited badge, single PRO pill, no upgrade slide.
+      // Home hides Upgrade/Go Pro & Tokens pill, shows CapBitz text & non-upgrade PRO status badge.
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
-      expect(find.text('Unlimited'), findsWidgets);
-      expect(find.text('5 Tokens'), findsNothing);
-      expect(find.text('Go Premium'), findsNothing);
+      expect(find.text('Tokens'), findsNothing);
+      expect(find.text('Go Pro'), findsNothing);
+      expect(find.text('CapBitz'), findsOneWidget);
       expect(find.text('PRO'), findsOneWidget);
+      // Tapping PRO badge does NOT open an Upgrade wall for already-Pro users.
+      await tester.tap(find.text('PRO'));
+      await tester.pumpAndSettle();
+      expect(find.text('CapBitz Pro & Token Packs'), findsNothing);
+
+      // Opening Export sheet as Pro user skips ads cleanly.
+      final sampleProject = MockSeedData.initialProjects().first;
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<CreditsBloc>.value(value: sl<CreditsBloc>()),
+            BlocProvider<ExportBloc>(
+              create: (_) =>
+                  sl<ExportBloc>()..add(const ResetExportRequested()),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ExportBottomSheet(project: sampleProject),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Free exports show a short ad • Go Pro for ad-free HD'),
+        findsNothing,
+      );
+      await tester.tap(find.text('Export to Gallery'));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect((sl<AdService>() as FakeAdService).exportInterstitialsShown, 0);
       expect(tester.takeException(), isNull);
     },
   );
-  */
 }

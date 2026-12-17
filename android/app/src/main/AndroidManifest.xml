@@ -4,9 +4,13 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <application
-        android:label="CapBitz AI"
+        android:label="CapBitz"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Official Google AdMob Test App ID for Phase 2/3 dev; swap to live App ID before Play Store release. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

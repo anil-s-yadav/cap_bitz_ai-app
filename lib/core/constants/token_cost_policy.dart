@@ -19,6 +19,7 @@ abstract final class TokenCostPolicy {
   static const int upTo60MinTokens = 20;
   static const int over60MinTokens = 35;
   static const int watchAdRewardTokens = 5;
+  static const int maxDailyRewardedAds = 10;
 
   static const int _tenMinutesMs = 10 * 60 * 1000;
   static const int _thirtyMinutesMs = 30 * 60 * 1000;

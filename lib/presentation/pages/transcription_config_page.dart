@@ -1,27 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-// Phase 1 Cloud ASR Free mode (keep Phase 2/3 & local model imports preserved):
-// import '../../core/constants/token_cost_policy.dart';
+import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/duration_formatter.dart';
 import '../../domain/entities/caption_style_config.dart';
-// import '../blocs/credits/credits_bloc.dart';
+import '../blocs/credits/credits_bloc.dart';
 import '../blocs/import_config/import_config_bloc.dart';
-// import '../blocs/model_manager/model_manager_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
-// import '../widgets/active_model_pill.dart';
 import '../widgets/checkerboard_backdrop.dart';
 import '../widgets/language_picker_sheet.dart';
-// import '../widgets/notifications_sheet.dart';
-// import '../widgets/premium_sheet.dart';
+import '../widgets/notifications_sheet.dart';
+import '../widgets/premium_sheet.dart';
 import '../widgets/real_video_preview.dart';
-// import '../widgets/tokens_usage_sheet.dart';
-// import '../widgets/top_bar_right_actions.dart';
-// import 'model_manager_page.dart';
+import '../widgets/tokens_usage_sheet.dart';
+import '../widgets/top_bar_right_actions.dart';
 import 'processing_page.dart';
 
 /// Video preview + AI Captions configuration bottom sheet matching Screenshot 6.
@@ -156,8 +152,10 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                             padding: EdgeInsets.zero,
                             children: [
                               _ConfigRow(
-                                label: 'Spoken Language',
-                                valueText: '${lang.nativeName} • Subtitles',
+                                label: 'Subtitle Language',
+                                valueText: lang.code == 'auto'
+                                    ? 'Auto-Detect'
+                                    : '${lang.name} • ${lang.nativeName}',
                                 onTap: () async {
                                   final picked = await LanguagePickerSheet.show(
                                     context,
@@ -201,46 +199,195 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: InkWell(
-                              onTap: () =>
-                                  _startGeneration(context, configState),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                height: 54,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.emeraldBright,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome_rounded,
-                                      color: AppColors.onAccent,
-                                      size: 20,
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'Generate Captions',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.onAccent,
+                          child: BlocConsumer<CreditsBloc, CreditsState>(
+                            listenWhen: (prev, curr) =>
+                                prev.statusMessage != curr.statusMessage &&
+                                curr.statusMessage != null,
+                            listener: (context, creditsState) {
+                              final msg = creditsState.statusMessage;
+                              if (msg == null || !context.mounted) return;
+                              ScaffoldMessenger.maybeOf(context)
+                                ?..hideCurrentSnackBar()
+                                ..showSnackBar(SnackBar(content: Text(msg)));
+                            },
+                            builder: (context, creditsState) {
+                              final tokenCost =
+                                  TokenCostPolicy.tokensForDurationMs(
+                                    video.durationMs,
+                                  );
+                              return Row(
+                                children: [
+                                  if (!creditsState.isProActive) ...[
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap:
+                                            creditsState.isWatchingAd ||
+                                                creditsState
+                                                        .remainingAdsToday <=
+                                                    0
+                                            ? null
+                                            : () {
+                                                context.read<CreditsBloc>().add(
+                                                  const ClaimBonusAdCreditsRequested(),
+                                                );
+                                              },
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                          height: 54,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceElevated,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.border,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              if (creditsState.isWatchingAd)
+                                                const SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: AppColors.gold,
+                                                      ),
+                                                )
+                                              else
+                                                const Icon(
+                                                  Icons.ondemand_video_rounded,
+                                                  color: AppColors.gold,
+                                                  size: 18,
+                                                ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      creditsState.remainingAdsToday <=
+                                                              0
+                                                          ? 'AD LIMIT'
+                                                          : 'WATCH AD',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: Colors.white,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      creditsState.remainingAdsToday <=
+                                                              0
+                                                          ? '0 left today'
+                                                          : '+${TokenCostPolicy.watchAdRewardTokens} Tokens',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 10,
+                                                        color: AppColors
+                                                            .goldBright,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
+                                    const SizedBox(width: 10),
                                   ],
-                                ),
-                              ),
-                            ),
+                                  Expanded(
+                                    flex: 2,
+                                    child: InkWell(
+                                      onTap: () => _startGeneration(
+                                        context,
+                                        configState,
+                                        creditsState,
+                                      ),
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        height: 54,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.emeraldBright,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(
+                                              Icons.auto_awesome_rounded,
+                                              color: AppColors.onAccent,
+                                              size: 19,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  const Text(
+                                                    'Generate Captions',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 13.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: AppColors.onAccent,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    creditsState.isProActive
+                                                        ? 'Pro Unlimited'
+                                                        : '$tokenCost Tokens • ${creditsState.credits} left',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: AppColors.onAccent,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
-                          /* Phase 2/3 Ad & Token Row preserved for later phases:
-                          child: BlocBuilder<CreditsBloc, CreditsState>(...),
-                          */
                         ),
                       ],
                     ),
@@ -257,57 +404,82 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
   Widget _buildTopBar(BuildContext context) {
     return Container(
       color: AppColors.background,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: Row(
         children: [
-          IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white,
-              size: 19,
-            ),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: AppColors.surfacePill,
+          Tooltip(
+            message: 'Back',
+            child: InkWell(
+              onTap: () => Navigator.of(context).pop(),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.cloud_done_outlined,
-                  size: 14,
-                  color: AppColors.emeraldBright,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.surfacePill,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.border),
                 ),
-                SizedBox(width: 5),
-                Text(
-                  'Bitz AI • Studio',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: Colors.white,
+                  size: 17,
                 ),
-              ],
+              ),
             ),
           ),
-          /* Phase 2/3 top pills preserved:
-          TokensPill(...), TopBarRightActions(...)
-          */
+          const Spacer(),
+          BlocBuilder<CreditsBloc, CreditsState>(
+            builder: (context, creditsState) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!creditsState.isProActive) ...[
+                    TokensPill(onTap: () => TokensUsageSheet.show(context)),
+                    const SizedBox(width: 6),
+                  ],
+                  TopBarRightActions(
+                    onNotificationsTap: () => NotificationsSheet.show(context),
+                    onPremiumTap: () => PremiumSheet.show(context),
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
   }
 
-  void _startGeneration(BuildContext context, ImportConfigState configState) {
+  void _startGeneration(
+    BuildContext context,
+    ImportConfigState configState,
+    CreditsState creditsState,
+  ) {
     final video = configState.selectedVideo!;
-    // Phase 1 runs Cloud ASR free without local GGML download or token deduction:
-    // final modelState = context.read<ModelManagerBloc>().state; ...
-    // if (!creditsState.isProActive) ... SpendCreditsRequested ...
+    final tokenCost = TokenCostPolicy.tokensForDurationMs(video.durationMs);
+    if (!creditsState.isProActive) {
+      if (creditsState.credits < tokenCost) {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Need $tokenCost tokens (${creditsState.credits} left). Watch an ad (+${TokenCostPolicy.watchAdRewardTokens}) or go Pro!',
+              ),
+            ),
+          );
+        TokensUsageSheet.show(
+          context,
+          requiredTokens: tokenCost,
+          videoDurationMs: video.durationMs,
+        );
+        return;
+      }
+      context.read<CreditsBloc>().add(SpendCreditsRequested(tokenCost));
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BlocProvider(
@@ -321,7 +493,9 @@ class _TranscriptionConfigPageState extends State<TranscriptionConfigPage> {
                 modelId: 'cloud-gemini-3.5',
               ),
             ),
-          child: const ProcessingPage(chargedTokens: 0),
+          child: ProcessingPage(
+            chargedTokens: creditsState.isProActive ? 0 : tokenCost,
+          ),
         ),
       ),
     );

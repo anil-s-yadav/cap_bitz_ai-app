@@ -79,9 +79,7 @@ class ModelManagerPage extends StatelessWidget {
                                       isActive: model.id == state.activeModelId,
                                       hasPaidAccess:
                                           creditsState.hasPaidModelAccess,
-                                      isTrialActive:
-                                          creditsState.hasTrialAccess &&
-                                          !creditsState.isProSubscribed,
+                                      isTrialActive: false,
                                     ),
                                   ),
                                   const SizedBox(height: 12),
@@ -238,10 +236,8 @@ class ModelManagerPage extends StatelessWidget {
                 Expanded(
                   child: Text(
                     creditsState.isProSubscribed
-                        ? 'Pro Plan Active — All Paid Models Unlocked'
-                        : creditsState.hasTrialAccess
-                        ? '1-Month Free Trial Active (${creditsState.trialDaysRemaining} days left)'
-                        : '1-Month Free Trial Ended — Upgrade to Buy Pro Models',
+                        ? 'Pro Plan Active — Ad-Free & Unlimited'
+                        : 'Upgrade to CapBitz Pro for ad-free unlimited access',
                     style: AppTextStyles.caption.copyWith(
                       color: AppColors.textPrimary,
                       fontWeight: FontWeight.w600,
@@ -293,9 +289,7 @@ class ModelManagerPage extends StatelessWidget {
           ),
         ),
         child: Text(
-          ready
-              ? 'Continue to CapBitz Studio'
-              : 'Download Default Base Q5 (~60 MB)',
+          ready ? 'Continue to CapBitz' : 'Download Default Base Q5 (~60 MB)',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),

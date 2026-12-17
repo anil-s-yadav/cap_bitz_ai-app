@@ -134,18 +134,21 @@ class ImportConfigBloc extends Bloc<ImportConfigEvent, ImportConfigState> {
         ),
       ),
     );
-    on<ImportConfigInitialized>(
-      (e, emit) => emit(
+    on<ImportConfigInitialized>((e, emit) {
+      final preferredLang = e.defaultLanguageCode.trim();
+      emit(
         state.copyWith(
           selectedVideo: e.video,
-          languageCode: e.defaultLanguageCode == 'auto'
+          // Preserve explicit user defaults including 'auto' (Auto-Detect)
+          // instead of overriding with a previously saved video language tag.
+          languageCode: preferredLang.isEmpty
               ? e.video.suggestedLanguageCode
-              : e.defaultLanguageCode,
+              : preferredLang,
           density: e.defaultDensity,
           preset: e.initialPreset,
         ),
-      ),
-    );
+      );
+    });
     on<LanguageSelected>(
       (e, emit) => emit(state.copyWith(languageCode: e.languageCode)),
     );

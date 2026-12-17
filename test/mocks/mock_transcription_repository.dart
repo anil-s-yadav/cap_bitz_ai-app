@@ -9,9 +9,42 @@ import 'mock_seed_data.dart';
 class MockTranscriptionRepository implements TranscriptionRepository {
   bool _cancelled = false;
   List<CaptionCue> _lastCues = const [];
+  String? _lastDetectedLang;
 
   @override
   List<CaptionCue> getLastGeneratedCues() => _lastCues;
+
+  @override
+  String? getLastDetectedLanguageCode() => _lastDetectedLang;
+
+  @override
+  Future<List<CaptionCue>> translateCues({
+    required List<CaptionCue> cues,
+    required String targetLanguageCode,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final translatedSamples = MockSeedData.cuesForLanguage(
+      languageCode: targetLanguageCode,
+      density: CaptionDensity.shortFormReels,
+      durationMs: cues.isNotEmpty ? cues.last.endMs + 500 : 12000,
+    );
+    return [
+      for (var i = 0; i < cues.length; i++)
+        () {
+          final sample = translatedSamples.isNotEmpty
+              ? translatedSamples[i % translatedSamples.length].text
+              : cues[i].text;
+          return cues[i].copyWith(
+            text: sample,
+            words: CaptionCue.estimateWordTimings(
+              text: sample,
+              startMs: cues[i].startMs,
+              endMs: cues[i].endMs,
+            ),
+          );
+        }(),
+    ];
+  }
 
   @override
   Stream<ProcessingProgressUpdate> runPipeline({
@@ -66,6 +99,7 @@ class MockTranscriptionRepository implements TranscriptionRepository {
     final resolvedLang = languageCode == 'auto'
         ? video.suggestedLanguageCode
         : languageCode;
+    _lastDetectedLang = resolvedLang;
     _lastCues = video.id == 'vid_1' && density == CaptionDensity.shortFormReels
         ? MockSeedData.stormSafetyHinglishCues()
         : MockSeedData.cuesForLanguage(

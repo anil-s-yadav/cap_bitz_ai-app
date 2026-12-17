@@ -1,0 +1,102 @@
+rules_version = '2';
+
+// ============================================================================
+// CapBitz Cloud Firestore Security Rules (Project: capbitz-4c999)
+// Database: (default) Standard edition
+// ============================================================================
+//
+// Assumed Data Model (Server-Managed Only via Firebase Cloud Functions / Admin SDK)
+// ============================================================================
+//
+// All mutations to wallets, tokens, ad rewards, transcriptions, and Google Play
+// Billing entitlements are executed exclusively by trusted Firebase Cloud
+// Functions using the Firebase Admin SDK (which bypasses Security Rules).
+// Clients have ZERO direct write access (create, update, delete = false).
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID of non-anonymous Google user)
+// Client Access: get only by matching owner; list, create, update, delete denied
+// Assumed Fields (written exclusively by Cloud Functions):
+//   - uid: string (required, immutable) - Firebase Auth UID
+//   - tokenBalance: int (required, >= 0) - Current available AI caption tokens
+//   - isProSubscribed: bool (required) - Active Play Billing Pro entitlement
+//   - proPlanId: string (optional) - Active Play Billing SKU/product ID
+//   - proExpiryAt: timestamp (optional) - Subscription expiration/renewal timestamp
+//   - trialStartedAt: timestamp (optional) - 30-day free trial start timestamp
+//   - trialEndsAt: timestamp (optional) - 30-day free trial end timestamp
+//   - lastDailyDepositDate: string (optional) - YYYY-MM-DD daily grant key
+//   - createdAt: timestamp (required, immutable) - Wallet creation timestamp
+//   - updatedAt: timestamp (required) - Last server wallet update timestamp
+//
+// Subcollection: users/{userId}/transactions
+// Document ID: {txnId} (server-generated ledger/idempotency key)
+// Client Access: get and list only by matching owner; create, update, delete denied
+// Assumed Fields (written exclusively by Cloud Functions):
+//   - txnId: string (required, immutable) - Unique transaction/idempotency ID
+//   - type: string (required, immutable) - Ledger event type
+//       ('starter_grant', 'daily_deposit', 'ad_reward',
+//        'transcription_spend', 'transcription_refund', 'play_billing_grant')
+//   - deltaTokens: int (required, immutable) - Signed token delta
+//   - balanceAfter: int (required, immutable, >= 0) - Wallet balance after txn
+//   - durationMs: int (optional, immutable, >= 0) - Audio/video duration in ms
+//   - reason: string (optional, immutable) - Human-readable ledger description
+//   - createdAt: timestamp (required, immutable) - Server ledger timestamp
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    // Verify caller is authenticated via a non-anonymous provider (Google Sign-In).
+    // Anonymous Firebase Auth sessions are explicitly blocked.
+    function isAuthenticated() {
+      return request.auth != null &&
+             'firebase' in request.auth.token &&
+             request.auth.token.firebase is map &&
+             'sign_in_provider' in request.auth.token.firebase &&
+             request.auth.token.firebase.sign_in_provider is string &&
+             request.auth.token.firebase.sign_in_provider != '' &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Verify caller is an authenticated non-anonymous user matching {userId}.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ========================================================================
+    // Default Deny Rule (All Unmatched Paths)
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ========================================================================
+    // User Wallet Document: users/{userId}
+    // ========================================================================
+    // - Owner non-anonymous Google user can `get` their own wallet doc for
+    //   live UI balance and Pro entitlement updates.
+    // - Collection `list` and all client mutations (`create`, `update`,
+    //   `delete`) are strictly denied; only Cloud Functions (Admin SDK) mutate.
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+
+      // ======================================================================
+      // Transaction Ledger Subcollection: users/{userId}/transactions/{txnId}
+      // ======================================================================
+      // - Owner non-anonymous Google user can `get` and `list` their own
+      //   immutable transaction history.
+      // - All client mutations (`create`, `update`, `delete`) are strictly
+      //   denied; only Cloud Functions (Admin SDK) append ledger records.
+      match /transactions/{txnId} {
+        allow get, list: if isOwner(userId);
+        allow create, update, delete: if false;
+      }
+    }
+  }
+}

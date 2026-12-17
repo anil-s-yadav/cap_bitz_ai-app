@@ -5,7 +5,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/token_cost_policy.dart';
+import '../../../data/datasources/ad_service.dart';
 import '../../../data/datasources/app_preferences.dart';
+import '../../../data/datasources/auth_service.dart';
+import '../../../data/datasources/billing_service.dart';
+import '../../../data/datasources/cloud_wallet_service.dart';
 
 class AppNotificationItem extends Equatable {
   const AppNotificationItem({
@@ -43,6 +47,22 @@ sealed class CreditsEvent extends Equatable {
   List<Object?> get props => [];
 }
 
+final class SyncWalletRequested extends CreditsEvent {
+  const SyncWalletRequested({this.forceRemote = true});
+  final bool forceRemote;
+
+  @override
+  List<Object?> get props => [forceRemote];
+}
+
+final class WalletSnapshotReceived extends CreditsEvent {
+  const WalletSnapshotReceived(this.snapshot);
+  final WalletSnapshotData snapshot;
+
+  @override
+  List<Object?> get props => [snapshot];
+}
+
 final class SpendCreditsRequested extends CreditsEvent {
   const SpendCreditsRequested(this.amount);
   final int amount;
@@ -67,12 +87,36 @@ final class ClaimBonusAdCreditsRequested extends CreditsEvent {
   const ClaimBonusAdCreditsRequested();
 }
 
-final class ToggleTrialSimulationRequested extends CreditsEvent {
-  const ToggleTrialSimulationRequested();
+final class PurchaseProductRequested extends CreditsEvent {
+  const PurchaseProductRequested(this.productId);
+  final String productId;
+
+  @override
+  List<Object?> get props => [productId];
+}
+
+final class RestorePurchasesRequested extends CreditsEvent {
+  const RestorePurchasesRequested();
+}
+
+final class BillingEventReceived extends CreditsEvent {
+  const BillingEventReceived(this.event);
+  final BillingUpdateEvent event;
+
+  @override
+  List<Object?> get props => [event];
+}
+
+final class ClearStatusMessageRequested extends CreditsEvent {
+  const ClearStatusMessageRequested();
 }
 
 final class ActivateProPlanRequested extends CreditsEvent {
-  const ActivateProPlanRequested();
+  const ActivateProPlanRequested({this.planId});
+  final String? planId;
+
+  @override
+  List<Object?> get props => [planId];
 }
 
 final class MarkNotificationsReadRequested extends CreditsEvent {
@@ -84,30 +128,29 @@ class CreditsState extends Equatable {
     this.credits = AppConstants.starterFreeTokens,
     this.dailyDepositAmount = AppConstants.dailyCreditDeposit,
     this.dailyDepositClaimedToday = true,
-    this.trialDaysRemaining = 30,
     this.isProSubscribed = false,
+    this.proPlanId,
+    this.adsWatchedToday = 0,
+    this.maxDailyAds = TokenCostPolicy.maxDailyRewardedAds,
+    this.isSyncing = false,
+    this.isWatchingAd = false,
+    this.isPurchasing = false,
+    this.statusMessage,
+    this.statusIsError = false,
     this.notifications = const [
       AppNotificationItem(
         id: 'n1',
-        title: '1-Month Free Pro Trial Active',
+        title: '20 Free Starter Tokens Ready',
         subtitle:
-            'Enjoy unlimited AI captions & all Pro models free for your first 30 days.',
+            'Generate & style Bitz AI captions right away + earn +10 free tokens daily.',
         timeLabel: 'Today',
       ),
       AppNotificationItem(
         id: 'n2',
-        title: '20 Free Tokens Ready After Trial',
+        title: 'Earn +5 Tokens Per Rewarded Ad',
         subtitle:
-            'Once your 30-day Pro trial ends, you start with 20 free tokens plus +10 daily.',
-        timeLabel: 'Today',
-      ),
-      AppNotificationItem(
-        id: 'n3',
-        title: 'Pro Indic Models Ready',
-        subtitle:
-            'Try Small Q5 & Studio Medium Q5 for mixed Hindi & regional reels.',
+            'Watch a short video ad anytime for instant +5 bonus tokens, or go Pro for ad-free Unlimited.',
         timeLabel: 'Info',
-        isRead: true,
       ),
     ],
   });
@@ -115,22 +158,39 @@ class CreditsState extends Equatable {
   final int credits;
   final int dailyDepositAmount;
   final bool dailyDepositClaimedToday;
-  final int trialDaysRemaining;
   final bool isProSubscribed;
+  final String? proPlanId;
+  final int adsWatchedToday;
+  final int maxDailyAds;
+  final bool isSyncing;
+  final bool isWatchingAd;
+  final bool isPurchasing;
+  final String? statusMessage;
+  final bool statusIsError;
   final List<AppNotificationItem> notifications;
 
-  bool get hasTrialAccess => trialDaysRemaining > 0;
-  bool get isProTrialActive => !isProSubscribed && hasTrialAccess;
-  bool get isProActive => isProSubscribed || hasTrialAccess;
+  // Phase 3 policy: NO cardless 30-day unlimited bypass on install;
+  // Pro entitlement requires verified Play Billing subscription.
+  bool get isProActive => isProSubscribed;
   bool get hasPaidModelAccess => isProActive;
+  int get remainingAdsToday => (maxDailyAds - adsWatchedToday).clamp(0, 99);
   int get unreadCount => notifications.where((n) => !n.isRead).length;
 
   CreditsState copyWith({
     int? credits,
     int? dailyDepositAmount,
     bool? dailyDepositClaimedToday,
-    int? trialDaysRemaining,
     bool? isProSubscribed,
+    String? proPlanId,
+    bool clearProPlan = false,
+    int? adsWatchedToday,
+    int? maxDailyAds,
+    bool? isSyncing,
+    bool? isWatchingAd,
+    bool? isPurchasing,
+    String? statusMessage,
+    bool clearStatusMessage = false,
+    bool? statusIsError,
     List<AppNotificationItem>? notifications,
   }) {
     return CreditsState(
@@ -138,8 +198,17 @@ class CreditsState extends Equatable {
       dailyDepositAmount: dailyDepositAmount ?? this.dailyDepositAmount,
       dailyDepositClaimedToday:
           dailyDepositClaimedToday ?? this.dailyDepositClaimedToday,
-      trialDaysRemaining: trialDaysRemaining ?? this.trialDaysRemaining,
       isProSubscribed: isProSubscribed ?? this.isProSubscribed,
+      proPlanId: clearProPlan ? null : (proPlanId ?? this.proPlanId),
+      adsWatchedToday: adsWatchedToday ?? this.adsWatchedToday,
+      maxDailyAds: maxDailyAds ?? this.maxDailyAds,
+      isSyncing: isSyncing ?? this.isSyncing,
+      isWatchingAd: isWatchingAd ?? this.isWatchingAd,
+      isPurchasing: isPurchasing ?? this.isPurchasing,
+      statusMessage: clearStatusMessage
+          ? null
+          : (statusMessage ?? this.statusMessage),
+      statusIsError: statusIsError ?? this.statusIsError,
       notifications: notifications ?? this.notifications,
     );
   }
@@ -149,28 +218,82 @@ class CreditsState extends Equatable {
     credits,
     dailyDepositAmount,
     dailyDepositClaimedToday,
-    trialDaysRemaining,
     isProSubscribed,
+    proPlanId,
+    adsWatchedToday,
+    maxDailyAds,
+    isSyncing,
+    isWatchingAd,
+    isPurchasing,
+    statusMessage,
+    statusIsError,
     notifications,
   ];
 }
 
 class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
-  CreditsBloc({AppPreferences? preferences, DateTime Function()? clock})
-    : _preferences = preferences,
-      _clock = clock ?? DateTime.now,
-      super(_initialState(preferences, clock ?? DateTime.now)) {
+  CreditsBloc({
+    AppPreferences? preferences,
+    this._walletService,
+    this._adService,
+    this._billingService,
+    this._authService,
+    DateTime Function()? clock,
+  }) : _preferences = preferences,
+       _clock = clock ?? DateTime.now,
+       super(_initialState(preferences, clock ?? DateTime.now)) {
+    on<SyncWalletRequested>(_onSyncWallet);
+    on<WalletSnapshotReceived>(_onWalletSnapshotReceived);
     on<SpendCreditsRequested>(_onSpend);
     on<RefundCreditsRequested>(_onRefund);
     on<ClaimDailyDepositRequested>(_onClaimDaily);
     on<ClaimBonusAdCreditsRequested>(_onClaimAdBonus);
-    on<ToggleTrialSimulationRequested>(_onToggleTrial);
+    on<PurchaseProductRequested>(_onPurchaseProduct);
+    on<RestorePurchasesRequested>(_onRestorePurchases);
+    on<BillingEventReceived>(_onBillingEvent);
+    on<ClearStatusMessageRequested>(
+      (_, emit) =>
+          emit(state.copyWith(clearStatusMessage: true, statusIsError: false)),
+    );
     on<ActivateProPlanRequested>(_onActivatePro);
     on<MarkNotificationsReadRequested>(_onMarkRead);
+
+    _billingSub = _billingService?.updates.listen(
+      (event) => add(BillingEventReceived(event)),
+    );
+    if (_authService != null) {
+      _authSub = _authService.authStateChanges.listen((user) {
+        if (user != null) {
+          add(const SyncWalletRequested());
+        } else {
+          _walletDocSub?.cancel();
+          _walletDocSub = null;
+        }
+      });
+      if (_authService.currentUser != null) {
+        add(const SyncWalletRequested());
+      }
+    }
   }
 
   final AppPreferences? _preferences;
+  final WalletService? _walletService;
+  final AdService? _adService;
+  final BillingService? _billingService;
+  final AuthService? _authService;
   final DateTime Function() _clock;
+
+  StreamSubscription<WalletSnapshotData?>? _walletDocSub;
+  StreamSubscription<BillingUpdateEvent>? _billingSub;
+  StreamSubscription<AuthUserInfo?>? _authSub;
+
+  @override
+  Future<void> close() async {
+    await _walletDocSub?.cancel();
+    await _billingSub?.cancel();
+    await _authSub?.cancel();
+    return super.close();
+  }
 
   static String _dayKey(DateTime dt) {
     final m = dt.month.toString().padLeft(2, '0');
@@ -188,18 +311,6 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
 
     final now = clock();
     final todayKey = _dayKey(now);
-
-    var firstInstallMs = prefs.firstInstallMs;
-    if (firstInstallMs == null) {
-      firstInstallMs = now.millisecondsSinceEpoch;
-      unawaited(prefs.setFirstInstallMs(firstInstallMs));
-    }
-    final installDay = DateTime.fromMillisecondsSinceEpoch(firstInstallMs);
-    final elapsedDays = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(installDay.year, installDay.month, installDay.day))
-        .inDays;
-    final trialDaysRemaining = (30 - elapsedDays).clamp(0, 30);
-
     final isPro = prefs.isProSubscribed;
     final savedCredits = prefs.creditsBalance;
     final lastDay = prefs.lastDailyDepositDate;
@@ -211,7 +322,6 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
       unawaited(prefs.setLastDailyDepositDate(todayKey));
       return CreditsState(
         credits: starter,
-        trialDaysRemaining: trialDaysRemaining,
         isProSubscribed: isPro,
         notifications: baseNotifications,
       );
@@ -219,13 +329,7 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
 
     var currentCredits = savedCredits;
     var notifications = baseNotifications;
-    if (isPro || trialDaysRemaining > 0) {
-      // Keep daily date current during Pro/Trial so unused daily deposits do
-      // not stockpile before token billing begins after trial expiry.
-      if (lastDay != todayKey) {
-        unawaited(prefs.setLastDailyDepositDate(todayKey));
-      }
-    } else if (lastDay != todayKey) {
+    if (!isPro && lastDay != todayKey) {
       currentCredits += AppConstants.dailyCreditDeposit;
       unawaited(prefs.setCreditsBalance(currentCredits));
       unawaited(prefs.setLastDailyDepositDate(todayKey));
@@ -239,14 +343,94 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
         ),
         ...baseNotifications,
       ];
+    } else if (lastDay != todayKey) {
+      unawaited(prefs.setLastDailyDepositDate(todayKey));
     }
 
     return CreditsState(
       credits: currentCredits,
       dailyDepositClaimedToday: true,
-      trialDaysRemaining: trialDaysRemaining,
       isProSubscribed: isPro,
       notifications: notifications,
+    );
+  }
+
+  void _applySnapshotToCache(WalletSnapshotData snap) {
+    final prefs = _preferences;
+    if (prefs == null) return;
+    unawaited(prefs.setCreditsBalance(snap.credits));
+    unawaited(prefs.setProSubscribed(snap.isProSubscribed));
+  }
+
+  Future<void> _onSyncWallet(
+    SyncWalletRequested event,
+    Emitter<CreditsState> emit,
+  ) async {
+    final wallet = _walletService;
+    final user = _authService?.currentUser;
+    if (wallet == null || user == null) return;
+
+    await _walletDocSub?.cancel();
+    _walletDocSub = wallet.watchUserWallet(user.uid).listen((snap) {
+      if (snap != null) add(WalletSnapshotReceived(snap));
+    });
+
+    if (!event.forceRemote) return;
+    emit(state.copyWith(isSyncing: true));
+    try {
+      final snap = await wallet.syncWallet();
+      _applySnapshotToCache(snap);
+      var notifications = state.notifications;
+      if (snap.dailyCreditedToday) {
+        final key = _dayKey(_clock());
+        notifications = [
+          AppNotificationItem(
+            id: 'daily_srv_$key',
+            title: '+${snap.dailyDepositAmount} Daily Tokens Deposited',
+            subtitle:
+                'Daily free refill synced from your CapBitz cloud wallet.',
+            timeLabel: 'Today',
+          ),
+          ...notifications.where((n) => n.id != 'daily_srv_$key'),
+        ];
+      }
+      emit(
+        state.copyWith(
+          credits: snap.credits,
+          dailyDepositAmount: snap.dailyDepositAmount,
+          dailyDepositClaimedToday: snap.dailyDepositClaimedToday,
+          isProSubscribed: snap.isProSubscribed,
+          proPlanId: snap.proPlanId,
+          clearProPlan: !snap.isProSubscribed,
+          adsWatchedToday: snap.adsWatchedToday,
+          maxDailyAds: snap.maxDailyAds,
+          isSyncing: false,
+          notifications: notifications,
+        ),
+      );
+    } catch (_) {
+      emit(state.copyWith(isSyncing: false));
+    }
+  }
+
+  void _onWalletSnapshotReceived(
+    WalletSnapshotReceived event,
+    Emitter<CreditsState> emit,
+  ) {
+    final snap = event.snapshot;
+    _applySnapshotToCache(snap);
+    emit(
+      state.copyWith(
+        credits: snap.credits,
+        dailyDepositAmount: snap.dailyDepositAmount,
+        dailyDepositClaimedToday: snap.dailyDepositClaimedToday,
+        isProSubscribed: snap.isProSubscribed,
+        proPlanId: snap.proPlanId,
+        clearProPlan: !snap.isProSubscribed,
+        adsWatchedToday: snap.adsWatchedToday,
+        maxDailyAds: snap.maxDailyAds,
+        isSyncing: false,
+      ),
     );
   }
 
@@ -297,23 +481,212 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
     );
   }
 
-  void _onClaimAdBonus(
+  Future<void> _onClaimAdBonus(
     ClaimBonusAdCreditsRequested event,
     Emitter<CreditsState> emit,
-  ) {
-    if (state.isProActive) return;
-    final updated = state.credits + TokenCostPolicy.watchAdRewardTokens;
-    final prefs = _preferences;
-    if (prefs != null) unawaited(prefs.setCreditsBalance(updated));
-    emit(state.copyWith(credits: updated));
+  ) async {
+    if (state.isProActive || state.isWatchingAd) return;
+
+    if (state.remainingAdsToday <= 0) {
+      emit(
+        state.copyWith(
+          statusMessage:
+              'Daily rewarded ad limit reached (${state.maxDailyAds}/day). Try again tomorrow or upgrade to Pro.',
+          statusIsError: true,
+        ),
+      );
+      return;
+    }
+
+    final adService = _adService;
+    final walletService = _walletService;
+
+    if (adService == null) {
+      final updated = state.credits + TokenCostPolicy.watchAdRewardTokens;
+      final prefs = _preferences;
+      if (prefs != null) unawaited(prefs.setCreditsBalance(updated));
+      emit(
+        state.copyWith(
+          credits: updated,
+          adsWatchedToday: state.adsWatchedToday + 1,
+          statusMessage:
+              '+${TokenCostPolicy.watchAdRewardTokens} bonus tokens added!',
+          statusIsError: false,
+        ),
+      );
+      return;
+    }
+
+    emit(state.copyWith(isWatchingAd: true, clearStatusMessage: true));
+    try {
+      final adOutcome = await adService.showRewardedAd();
+      if (!adOutcome.rewarded || adOutcome.rewardSessionId == null) {
+        emit(
+          state.copyWith(
+            isWatchingAd: false,
+            statusMessage:
+                adOutcome.message ??
+                'Complete the video ad to earn +${TokenCostPolicy.watchAdRewardTokens} tokens.',
+            statusIsError: true,
+          ),
+        );
+        return;
+      }
+
+      if (walletService != null) {
+        final granted = await walletService.grantAdReward(
+          rewardSessionId: adOutcome.rewardSessionId!,
+        );
+        _applySnapshotToCache(granted.snapshot);
+        emit(
+          state.copyWith(
+            isWatchingAd: false,
+            credits: granted.snapshot.credits,
+            adsWatchedToday: granted.snapshot.adsWatchedToday,
+            maxDailyAds: granted.snapshot.maxDailyAds,
+            statusMessage:
+                '+${granted.rewardTokens} tokens added! (${granted.snapshot.credits} remaining)',
+            statusIsError: false,
+          ),
+        );
+      } else {
+        final updated = state.credits + TokenCostPolicy.watchAdRewardTokens;
+        final prefs = _preferences;
+        if (prefs != null) unawaited(prefs.setCreditsBalance(updated));
+        emit(
+          state.copyWith(
+            isWatchingAd: false,
+            credits: updated,
+            adsWatchedToday: state.adsWatchedToday + 1,
+            statusMessage:
+                '+${TokenCostPolicy.watchAdRewardTokens} tokens added! ($updated remaining)',
+            statusIsError: false,
+          ),
+        );
+      }
+    } catch (e) {
+      emit(
+        state.copyWith(
+          isWatchingAd: false,
+          statusMessage: e.toString().replaceFirst('Bad state: ', ''),
+          statusIsError: true,
+        ),
+      );
+    }
   }
 
-  void _onToggleTrial(
-    ToggleTrialSimulationRequested event,
+  Future<void> _onPurchaseProduct(
+    PurchaseProductRequested event,
     Emitter<CreditsState> emit,
-  ) {
-    final nextDays = state.trialDaysRemaining > 0 ? 0 : 30;
-    emit(state.copyWith(trialDaysRemaining: nextDays));
+  ) async {
+    final billing = _billingService;
+    if (billing == null) {
+      if (event.productId == AppConstants.iapTokens100Id) {
+        final next = state.credits + AppConstants.tokensPack100Amount;
+        final prefs = _preferences;
+        if (prefs != null) unawaited(prefs.setCreditsBalance(next));
+        emit(
+          state.copyWith(
+            credits: next,
+            statusMessage:
+                '+${AppConstants.tokensPack100Amount} tokens added to your wallet!',
+            statusIsError: false,
+          ),
+        );
+      } else {
+        add(ActivateProPlanRequested(planId: event.productId));
+      }
+      return;
+    }
+
+    emit(state.copyWith(isPurchasing: true, clearStatusMessage: true));
+    try {
+      await billing.buyProduct(event.productId);
+      // Wait for purchaseStream to resolve to purchased/canceled/error; stop spinner once launched.
+      emit(state.copyWith(isPurchasing: false));
+    } catch (e) {
+      emit(
+        state.copyWith(
+          isPurchasing: false,
+          statusMessage: e.toString().replaceFirst('Bad state: ', ''),
+          statusIsError: true,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onRestorePurchases(
+    RestorePurchasesRequested event,
+    Emitter<CreditsState> emit,
+  ) async {
+    final billing = _billingService;
+    if (billing == null) return;
+    emit(state.copyWith(isPurchasing: true, clearStatusMessage: true));
+    try {
+      await billing.restorePurchases();
+      emit(
+        state.copyWith(
+          isPurchasing: false,
+          statusMessage: 'Checked Google Play for previous purchases.',
+          statusIsError: false,
+        ),
+      );
+    } catch (e) {
+      emit(
+        state.copyWith(
+          isPurchasing: false,
+          statusMessage: e.toString().replaceFirst('Bad state: ', ''),
+          statusIsError: true,
+        ),
+      );
+    }
+  }
+
+  void _onBillingEvent(BillingEventReceived event, Emitter<CreditsState> emit) {
+    final u = event.event;
+    final snap = u.walletSnapshot;
+    if (snap != null) {
+      _applySnapshotToCache(snap);
+    }
+    switch (u.status) {
+      case BillingUpdateStatus.pending:
+        emit(
+          state.copyWith(
+            isPurchasing: true,
+            statusMessage: u.message,
+            statusIsError: false,
+          ),
+        );
+      case BillingUpdateStatus.canceled:
+        emit(
+          state.copyWith(
+            isPurchasing: false,
+            statusMessage: u.message,
+            statusIsError: false,
+          ),
+        );
+      case BillingUpdateStatus.error:
+        emit(
+          state.copyWith(
+            isPurchasing: false,
+            statusMessage: u.message,
+            statusIsError: true,
+          ),
+        );
+      case BillingUpdateStatus.purchased:
+      case BillingUpdateStatus.restored:
+        emit(
+          state.copyWith(
+            isPurchasing: false,
+            credits: snap?.credits ?? state.credits,
+            isProSubscribed: snap?.isProSubscribed ?? state.isProSubscribed,
+            proPlanId: snap?.proPlanId ?? state.proPlanId,
+            clearProPlan: !(snap?.isProSubscribed ?? state.isProSubscribed),
+            statusMessage: u.message,
+            statusIsError: false,
+          ),
+        );
+    }
   }
 
   void _onActivatePro(
@@ -322,7 +695,14 @@ class CreditsBloc extends Bloc<CreditsEvent, CreditsState> {
   ) {
     final prefs = _preferences;
     if (prefs != null) unawaited(prefs.setProSubscribed(true));
-    emit(state.copyWith(isProSubscribed: true));
+    emit(
+      state.copyWith(
+        isProSubscribed: true,
+        proPlanId: event.planId ?? AppConstants.iapProYearlyId,
+        statusMessage: 'CapBitz Pro activated!',
+        statusIsError: false,
+      ),
+    );
   }
 
   void _onMarkRead(

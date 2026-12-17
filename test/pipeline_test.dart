@@ -15,6 +15,7 @@ import 'package:cap_bitz/data/repositories/cloud_transcription_repository.dart';
 import 'package:cap_bitz/data/repositories/local_model_repository.dart';
 import 'package:cap_bitz/data/repositories/local_transcription_repository.dart';
 import 'package:cap_bitz/domain/entities/ai_model_info.dart';
+import 'package:cap_bitz/domain/entities/caption_cue.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:cap_bitz/domain/entities/media_video_item.dart';
 import 'package:cap_bitz/domain/entities/whisper_language.dart';
@@ -680,6 +681,55 @@ void main() {
         expect(cues[1].text, 'Part two');
         // Second chunk (starts at 12 mins) has 720,000 ms offset applied cleanly.
         expect(cues[1].startMs, 12 * 60 * 1000 + 200);
+      },
+    );
+
+    test(
+      'CloudTranscriptionRepository.translateCues translates existing captions while keeping cue timestamps',
+      () async {
+        final fakeStorage = _FakeStorageService(rootDir: tempRoot);
+        final repo = CloudTranscriptionRepository(
+          storageService: fakeStorage,
+          mediaProbeService: _StubMediaProbeService(5000),
+          connectivityCheck: () async => true,
+          translateInvoker:
+              ({required cues, required targetLanguageCode}) async {
+                expect(targetLanguageCode, 'en');
+                expect(cues.length, 1);
+                return {
+                  'cues': [
+                    {
+                      'id': cues.first['id'],
+                      'text': 'Hello friends welcome',
+                      'startMs': cues.first['startMs'],
+                      'endMs': cues.first['endMs'],
+                    },
+                  ],
+                };
+              },
+        );
+
+        final translated = await repo.translateCues(
+          targetLanguageCode: 'en',
+          cues: const [
+            CaptionCue(
+              id: 'c1',
+              startMs: 250,
+              endMs: 1800,
+              text: 'नमस्ते दोस्तों स्वागत है',
+              words: [
+                WordTiming(word: 'नमस्ते', startMs: 250, endMs: 900),
+                WordTiming(word: 'दोस्तों', startMs: 950, endMs: 1800),
+              ],
+            ),
+          ],
+        );
+
+        expect(translated.length, 1);
+        expect(translated.first.text, 'Hello friends welcome');
+        expect(translated.first.startMs, 250);
+        expect(translated.first.endMs, 1800);
+        expect(translated.first.words.length, 3);
       },
     );
   });

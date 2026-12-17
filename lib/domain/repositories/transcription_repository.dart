@@ -13,5 +13,12 @@ abstract interface class TranscriptionRepository {
 
   List<CaptionCue> getLastGeneratedCues();
 
+  String? getLastDetectedLanguageCode();
+
+  Future<List<CaptionCue>> translateCues({
+    required List<CaptionCue> cues,
+    required String targetLanguageCode,
+  });
+
   Future<void> cancelPipeline();
 }

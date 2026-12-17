@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../data/datasources/ad_service.dart';
 import '../../data/datasources/app_platform_service.dart';
 import '../../data/datasources/app_preferences.dart';
 import '../../data/datasources/auth_service.dart';
+import '../../data/datasources/billing_service.dart';
+import '../../data/datasources/cloud_wallet_service.dart';
 import '../../data/datasources/device_storage_service.dart';
 import '../../data/datasources/media_probe_service.dart';
 import '../../data/datasources/noto_font_service.dart';
@@ -41,6 +44,9 @@ Future<void> configureDependencies({
   ExportRepository? exportRepositoryOverride,
   AppPlatformService? platformServiceOverride,
   AuthService? authServiceOverride,
+  WalletService? walletServiceOverride,
+  AdService? adServiceOverride,
+  BillingService? billingServiceOverride,
   bool skipNativeServices = false,
   double initialCacheMbOverride = 0.0,
 }) async {
@@ -63,6 +69,31 @@ Future<void> configureDependencies({
     }
   }
   sl.registerSingleton<AuthService>(authService);
+
+  final walletService =
+      walletServiceOverride ??
+      (skipNativeServices ? null : FirebaseCloudWalletService());
+  if (walletService != null) {
+    sl.registerSingleton<WalletService>(walletService);
+  }
+
+  final adService =
+      adServiceOverride ?? (skipNativeServices ? null : GoogleAdMobService());
+  if (adService != null) {
+    sl.registerSingleton<AdService>(adService, dispose: (s) => s.dispose());
+  }
+
+  final billingService =
+      billingServiceOverride ??
+      (!skipNativeServices && walletService != null
+          ? PlayBillingService(walletService: walletService)
+          : null);
+  if (billingService != null) {
+    sl.registerSingleton<BillingService>(
+      billingService,
+      dispose: (s) => s.dispose(),
+    );
+  }
 
   if (skipNativeServices) {
     sl.registerLazySingleton<ModelRepository>(() => modelRepositoryOverride!);
@@ -150,7 +181,17 @@ Future<void> configureDependencies({
     ),
   );
   sl.registerLazySingleton<CreditsBloc>(
-    () => CreditsBloc(preferences: sl<AppPreferences>()),
+    () => CreditsBloc(
+      preferences: sl<AppPreferences>(),
+      walletService: sl.isRegistered<WalletService>()
+          ? sl<WalletService>()
+          : null,
+      adService: sl.isRegistered<AdService>() ? sl<AdService>() : null,
+      billingService: sl.isRegistered<BillingService>()
+          ? sl<BillingService>()
+          : null,
+      authService: sl<AuthService>(),
+    ),
   );
 
   sl.registerFactory<ImportConfigBloc>(() => ImportConfigBloc());

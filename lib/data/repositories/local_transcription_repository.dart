@@ -42,6 +42,19 @@ class LocalTranscriptionRepository implements TranscriptionRepository {
   List<CaptionCue> getLastGeneratedCues() => _lastGeneratedCues;
 
   @override
+  String? getLastDetectedLanguageCode() => null;
+
+  @override
+  Future<List<CaptionCue>> translateCues({
+    required List<CaptionCue> cues,
+    required String targetLanguageCode,
+  }) async {
+    throw UnsupportedError(
+      'Internet connection is required to translate captions.',
+    );
+  }
+
+  @override
   Future<void> cancelPipeline() async {
     _cancelled = true;
     final sessionId = _activeFfmpegSessionId;

@@ -21,9 +21,153 @@ export interface FreeTierTranscriptionParams {
   durationMs: number;
 }
 
+export interface CaptionCueInput {
+  id: string;
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface TranslatedCueOutput {
+  id: string;
+  text: string;
+  startMs: number;
+  endMs: number;
+  words: TimedWord[];
+}
+
 const GEMINI_INTERACTIONS_URL =
   "https://generativelanguage.googleapis.com/v1beta/interactions";
 const CLOUDFLARE_WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
+
+/**
+ * Detects upstream HTTP 429 / quota exhaustion / rate-limit errors so retry
+ * loops fail fast and trip shared circuit breakers instead of burning quota.
+ */
+export function isQuotaOrRateLimitError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("quota") ||
+    msg.includes("rate limit") ||
+    msg.includes("too many requests") ||
+    msg.includes("daily free neuron")
+  );
+}
+
+const LANGUAGE_NAME_MAP: Record<string, string> = {
+  auto: "the spoken language",
+  hinglish: "Hinglish (natural conversational Hindi + English in Roman/Latin script, NO Devanagari)",
+  en: "English",
+  hi: "Hindi (Devanagari script)",
+  mr: "Marathi (Devanagari script)",
+  ta: "Tamil",
+  te: "Telugu",
+  bn: "Bengali",
+  gu: "Gujarati",
+  kn: "Kannada",
+  ml: "Malayalam",
+  pa: "Punjabi (Gurmukhi script)",
+  as: "Assamese",
+  or: "Odia",
+  ne: "Nepali",
+  sa: "Sanskrit",
+  sd: "Sindhi",
+  ur: "Urdu",
+  af: "Afrikaans",
+  sq: "Albanian",
+  am: "Amharic",
+  ar: "Arabic",
+  hy: "Armenian",
+  az: "Azerbaijani",
+  ba: "Bashkir",
+  eu: "Basque",
+  be: "Belarusian",
+  bs: "Bosnian",
+  br: "Breton",
+  bg: "Bulgarian",
+  ca: "Catalan",
+  zh: "Chinese (Simplified)",
+  "zh-tw": "Chinese (Traditional)",
+  yue: "Cantonese",
+  hr: "Croatian",
+  cs: "Czech",
+  da: "Danish",
+  nl: "Dutch",
+  et: "Estonian",
+  fo: "Faroese",
+  fi: "Finnish",
+  fr: "French",
+  gl: "Galician",
+  ka: "Georgian",
+  de: "German",
+  el: "Greek",
+  ht: "Haitian Creole",
+  "ht-ht": "Haitian Creole",
+  ha: "Hausa",
+  haw: "Hawaiian",
+  he: "Hebrew",
+  hu: "Hungarian",
+  is: "Icelandic",
+  id: "Indonesian",
+  ia: "Interlingua",
+  ga: "Irish",
+  it: "Italian",
+  ja: "Japanese",
+  jw: "Javanese",
+  jv: "Javanese",
+  kk: "Kazakh",
+  "kk-kz": "Kazakh (Cyrillic)",
+  km: "Khmer",
+  ko: "Korean",
+  lo: "Lao",
+  la: "Latin",
+  lv: "Latvian",
+  ln: "Lingala",
+  lt: "Lithuanian",
+  lb: "Luxembourgish",
+  mk: "Macedonian",
+  mg: "Malagasy",
+  ms: "Malay",
+  mt: "Maltese",
+  mi: "Maori",
+  mn: "Mongolian",
+  mo: "Romanian (Moldovan)",
+  my: "Myanmar (Burmese)",
+  no: "Norwegian",
+  nn: "Norwegian Nynorsk",
+  oc: "Occitan",
+  ps: "Pashto",
+  fa: "Persian",
+  pl: "Polish",
+  pt: "Portuguese",
+  ro: "Romanian",
+  ru: "Russian",
+  sr: "Serbian",
+  sn: "Shona",
+  si: "Sinhala",
+  sk: "Slovak",
+  sl: "Slovenian",
+  so: "Somali",
+  es: "Spanish",
+  su: "Sundanese",
+  sw: "Swahili",
+  sv: "Swedish",
+  tl: "Tagalog",
+  tg: "Tajik",
+  tt: "Tatar",
+  th: "Thai",
+  bo: "Tibetan",
+  tr: "Turkish",
+  tk: "Turkmen",
+  uk: "Ukrainian",
+  uz: "Uzbek",
+  vi: "Vietnamese",
+  cy: "Welsh",
+  yi: "Yiddish",
+  yo: "Yoruba",
+};
 
 const BCP47_MAP: Record<string, string[]> = {
   auto: [],
@@ -72,8 +216,10 @@ const BCP47_MAP: Record<string, string[]> = {
   id: ["id-ID"],
   it: ["it-IT"],
   ja: ["ja-JP"],
+  jw: ["jv-ID"],
   jv: ["jv-ID"],
   kk: ["kk-KZ"],
+  "kk-kz": ["kk-KZ"],
   ko: ["ko-KR"],
   ky: ["ky-KG"],
   lv: ["lv-LV"],
@@ -82,6 +228,7 @@ const BCP47_MAP: Record<string, string[]> = {
   ms: ["ms-MY"],
   mt: ["mt-MT"],
   mn: ["mn-MN"],
+  mo: ["ro-MD"],
   no: ["nb-NO"],
   pl: ["pl-PL"],
   pt: ["pt-BR", "pt-PT"],
@@ -97,9 +244,11 @@ const BCP47_MAP: Record<string, string[]> = {
   th: ["th-TH"],
   tr: ["tr-TR"],
   uk: ["uk-UA"],
+  ur: ["ur-IN", "ur-PK"],
   uz: ["uz-UZ"],
   vi: ["vi-VN"],
   zh: ["cmn-Hans-CN"],
+  "zh-tw": ["cmn-Hant-TW"],
 };
 
 export function toGeminiBcp47Codes(languageCode: string): string[] {
@@ -107,12 +256,41 @@ export function toGeminiBcp47Codes(languageCode: string): string[] {
   return BCP47_MAP[key] ?? [];
 }
 
-export function toWhisperLanguageCode(languageCode: string): string | undefined {
+export function getTargetLanguageLabel(languageCode: string): string {
+  const key = languageCode.trim().toLowerCase();
+  return LANGUAGE_NAME_MAP[key] ?? key;
+}
+
+/**
+ * Normalizes a CapBitz language code for Whisper's source `language` parameter.
+ * Returns `undefined` when auto-detection should inspect the spoken audio freely
+ * (for example, `'auto'` or `'en'` where forcing `'en'` on Hindi audio yields broken Hindi).
+ */
+export function toWhisperLanguageCode(
+  languageCode: string,
+  allowEnglishHint = true,
+): string | undefined {
   const key = languageCode.trim().toLowerCase();
   if (!key || key === "auto") return undefined;
+  if (!allowEnglishHint && key === "en") return undefined;
   if (key === "hinglish") return "hi";
+  if (key === "mo") return "ro";
   const base = key.split(/[-_]/)[0];
   return base.length >= 2 && base.length <= 3 ? base : undefined;
+}
+
+function baseLang(code?: string): string {
+  const clean = (code ?? "").trim().toLowerCase();
+  if (!clean) return "";
+  if (clean === "hinglish") return "hi";
+  return clean.split(/[-_]/)[0];
+}
+
+export function containsNonAsciiLetterScript(text: string): boolean {
+  // Matches Indic, Arabic/Urdu, Cyrillic, Thai, Hangul, Kana, and Han scripts.
+  return /[\u0400-\u052F\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(
+    text,
+  );
 }
 
 function buildWhisperInitialPrompt(languageCode: string): string | undefined {
@@ -122,9 +300,6 @@ function buildWhisperInitialPrompt(languageCode: string): string | undefined {
   }
   if (key === "hi") {
     return "नमस्ते दोस्तों, आज के वीडियो में आपका स्वागत है।";
-  }
-  if (key === "en") {
-    return "Welcome to today's video! Let's jump right into it.";
   }
   return undefined;
 }
@@ -301,7 +476,6 @@ export interface CloudflareWhisperResponse {
       duration?: number;
     };
   };
-  // Workers direct binding compatibility if unwrapped:
   text?: string;
   vtt?: string;
   words?: CloudflareRawWord[];
@@ -316,7 +490,6 @@ export function extractCloudflareTimedWords(
   const fullText = (result.text ?? "").trim();
   const detectedLanguage = payload.result?.transcription_info?.language;
 
-  // 1) Prefer native word-level timestamps if present directly or inside segments.
   const explicitWords: TimedWord[] = [];
   if (Array.isArray(result.words)) {
     for (const w of result.words) {
@@ -349,7 +522,6 @@ export function extractCloudflareTimedWords(
     };
   }
 
-  // 2) Distribute words proportionally across Whisper's tight phrase segments.
   if (Array.isArray(result.segments) && result.segments.length > 0) {
     const segWords: TimedWord[] = [];
     for (const seg of result.segments) {
@@ -369,7 +541,6 @@ export function extractCloudflareTimedWords(
     }
   }
 
-  // 3) Fall back to WebVTT cues if returned without JSON segments.
   if (typeof result.vtt === "string" && result.vtt.trim()) {
     const vttWords = parseVttToTimedWords(result.vtt, durationMs);
     if (vttWords.length > 0) {
@@ -381,7 +552,6 @@ export function extractCloudflareTimedWords(
     }
   }
 
-  // 4) Last resort: single-span proportional text distribution.
   if (fullText) {
     const spanWords = normalizeTimedWords(
       distributeWordsAcrossSpan(fullText, 0, Math.max(1000, durationMs)),
@@ -511,35 +681,45 @@ async function postGeminiInteraction(
 function buildTextRefinementInstruction(
   languageCode: string,
   indexedWords: string,
+  detectedSourceLang?: string,
 ): string {
   const normalized = languageCode.trim().toLowerCase();
-  const scriptRule =
-    normalized === "hinglish"
-      ? "Convert all spoken Hindi/Hinglish into crisp, natural viral creator Roman/Latin Hinglish script (e.g. 'Namaste dosto, aaj ka video dekhna') with natural English casing — do NOT output Devanagari."
-      : normalized === "hi"
-      ? "Enforce accurate Devanagari Unicode spelling for Hindi words while keeping well-known English brand/technical nouns crisp."
-      : normalized === "mr"
-      ? "Enforce accurate Devanagari Marathi Unicode spelling."
-      : normalized === "ta"
-      ? "Enforce accurate Tamil Unicode script."
-      : normalized === "te"
-      ? "Enforce accurate Telugu Unicode script."
-      : normalized === "bn"
-      ? "Enforce accurate Bengali Unicode script."
-      : normalized === "gu"
-      ? "Enforce accurate Gujarati Unicode script."
-      : normalized === "auto"
-      ? "Keep the detected language/script natural and fix phonetic typos, proper nouns, slang, and punctuation."
-      : `Refine text cleanly in '${normalized}' using proper standard spelling and natural creator subtitle punctuation.`;
+  const targetLabel = getTargetLanguageLabel(normalized);
 
+  if (normalized === "hinglish") {
+    return [
+      "You are an expert Bitz AI video subtitle translator & editor.",
+      `Target output language: ${targetLabel}.`,
+      "Convert or translate EVERY spoken phrase into crisp viral creator Roman/Latin Hinglish script (for example: 'Namaste dosto, aaj ka video dekhna'). Never output Devanagari or Arabic/Urdu script.",
+      "Task: Inspect the indexed Pass-1 words below and return JSON containing 'spans' covering indices 0 to N-1 in exact chronological order.",
+      "Rules:",
+      "1) Keep spans tight (1 to 6 spoken words mapped cleanly per phrase) so timestamps stay locked to the video.",
+      "2) Do NOT leave any Devanagari/non-Latin characters when Hinglish was requested.",
+      "",
+      `Pass-1 indexed words:\n${indexedWords}`,
+    ].join("\n");
+  }
+
+  if (normalized === "auto") {
+    return [
+      "You are an expert Bitz AI video subtitle editor.",
+      "Keep the speaker's detected language & natural script. Fix phonetic ASR typos, split/merged words, brand names, and punctuation.",
+      "Task: Return JSON containing 'spans' covering indices 0 to N-1 cleanly in chronological order without inventing new ideas.",
+      "",
+      `Pass-1 indexed words:\n${indexedWords}`,
+    ].join("\n");
+  }
+
+  const detectedHint = detectedSourceLang ? ` (ASR source language detected: ${detectedSourceLang})` : "";
   return [
-    "You are an expert Bitz AI video subtitle editor.",
-    scriptRule,
-    "Task: Inspect the indexed Pass-1 word sequence below and return JSON containing 'spans' covering every index cleanly from 0 to N-1 without omitting words or reversing indices.",
+    "You are an expert Bitz AI video subtitle translator & editor.",
+    `CRITICAL REQUIREMENT: Output EVERY subtitle span STRICTLY in ${targetLabel}${detectedHint}.`,
+    `If the Pass-1 words are in ANY different language or script (for example Hindi/Urdu/regional audio when ${targetLabel} subtitles are requested), you MUST accurately TRANSLATE the meaning clause-by-clause into natural, fluent ${targetLabel}. NEVER return untranslated source words or foreign script.`,
+    `If the Pass-1 words are already spoken in ${targetLabel}, polish ASR spelling, proper nouns, casing, and creator subtitle punctuation cleanly in ${targetLabel}.`,
+    "Task: Inspect the indexed Pass-1 words below and return JSON containing 'spans' covering every index cleanly from 0 to N-1 in chronological order.",
     "Rules:",
-    "1) Keep spans tight (1 to 4 words each) so existing word-level timestamps remain synced to speech.",
-    "2) Fix phonetic ASR typos, split/merged words, brand names, numbers, and punctuation.",
-    "3) Do NOT invent extra words that were not spoken.",
+    "1) Keep each span aligned cleanly to a short natural phrase/clause [startIdx..endIdx] so captions remain synchronized with the video speech.",
+    "2) Every word inside every span['text'] MUST read cleanly in " + targetLabel + ".",
     "",
     `Pass-1 indexed words:\n${indexedWords}`,
   ].join("\n");
@@ -602,17 +782,28 @@ async function transcribeWithCloudflareFreeTier(params: {
   audioBase64: string;
   languageCode: string;
   durationMs: number;
+  task?: "transcribe" | "translate";
+  sourceLanguageOverride?: string;
   fetcher?: typeof fetchJsonWithTimeout;
 }): Promise<{ transcript: string; words: TimedWord[]; detectedLanguage: string }> {
   const { accountId, apiToken, audioBase64, languageCode, durationMs } = params;
   const doFetch = params.fetcher ?? fetchJsonWithTimeout;
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CLOUDFLARE_WHISPER_MODEL}`;
+  const task = params.task ?? "transcribe";
 
-  const whisperLang = toWhisperLanguageCode(languageCode);
-  const initialPrompt = buildWhisperInitialPrompt(languageCode);
+  // Critical: When target subtitle language is 'en' or 'auto' under 'transcribe',
+  // omit Whisper's source language so non-English audio (e.g. Hindi) is accurately
+  // detected rather than forced into broken English-phonetic Hindi.
+  const whisperLang =
+    params.sourceLanguageOverride !== undefined
+      ? params.sourceLanguageOverride || undefined
+      : toWhisperLanguageCode(languageCode, false);
+  const initialPrompt =
+    task === "transcribe" ? buildWhisperInitialPrompt(languageCode) : undefined;
+
   const baseBody: Record<string, unknown> = {
     audio: audioBase64,
-    task: "transcribe",
+    task,
     vad_filter: true,
     ...(whisperLang ? { language: whisperLang } : {}),
     ...(initialPrompt ? { initial_prompt: initialPrompt } : {}),
@@ -634,7 +825,6 @@ async function transcribeWithCloudflareFreeTier(params: {
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    // Retry once without optional hints if Cloudflare rejects language/initial_prompt.
     if (msg.includes("HTTP 400") && (whisperLang || initialPrompt)) {
       rawResponse = await doFetch<CloudflareWhisperResponse>(
         url,
@@ -646,7 +836,7 @@ async function transcribeWithCloudflareFreeTier(params: {
           },
           body: JSON.stringify({
             audio: audioBase64,
-            task: "transcribe",
+            task,
             vad_filter: true,
           }),
         },
@@ -658,7 +848,9 @@ async function transcribeWithCloudflareFreeTier(params: {
   }
 
   if (rawResponse.success === false) {
-    const errDetail = rawResponse.errors?.map((e) => e.message).join("; ") || "Cloudflare Workers AI request failed.";
+    const errDetail =
+      rawResponse.errors?.map((e) => e.message).join("; ") ||
+      "Cloudflare Workers AI request failed.";
     throw new Error(errDetail);
   }
 
@@ -666,7 +858,8 @@ async function transcribeWithCloudflareFreeTier(params: {
   return {
     transcript: extracted.transcript,
     words: extracted.words,
-    detectedLanguage: extracted.detectedLanguage || languageCode,
+    detectedLanguage:
+      task === "translate" ? "en" : extracted.detectedLanguage || languageCode,
   };
 }
 
@@ -680,7 +873,11 @@ async function transcribeWithGeminiFreeTier(params: {
 }): Promise<{ transcript: string; words: TimedWord[] }> {
   const { apiKey, audioBase64, mimeType, languageCode, durationMs } = params;
   const poster = params.poster ?? postGeminiInteraction;
-  const languageCodes = toGeminiBcp47Codes(languageCode);
+  // For 'en'/'auto', let Gemini 3.5 Transcribe auto-detect source speech so
+  // Hindi/regional speech transcribes cleanly before Flash-Lite translates.
+  const norm = languageCode.trim().toLowerCase();
+  const languageCodes =
+    norm === "en" || norm === "auto" ? [] : toGeminiBcp47Codes(languageCode);
 
   let pass1Response: InteractionResponseShape;
   try {
@@ -704,7 +901,12 @@ async function transcribeWithGeminiFreeTier(params: {
       },
     });
   } catch (err) {
-    if (languageCodes.length > 0) {
+    // Burnout guard: NEVER double-send audio to Gemini on 429/quota or auth errors;
+    // only retry without language_codes on a genuine bad-language HTTP 400 error.
+    const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+    const isLanguageArgError =
+      msg.includes("http 400") && !isQuotaOrRateLimitError(err);
+    if (languageCodes.length > 0 && isLanguageArgError) {
       pass1Response = await poster(apiKey, {
         model: "models/gemini-3.5-transcribe",
         input: [
@@ -741,78 +943,110 @@ async function polishWordsTextOnlyWithGeminiFlashLite(params: {
   apiKey: string;
   words: TimedWord[];
   languageCode: string;
+  detectedSourceLang?: string;
   poster?: typeof postGeminiInteraction;
 }): Promise<TimedWord[] | null> {
-  const { apiKey, words, languageCode } = params;
+  const { apiKey, words, languageCode, detectedSourceLang } = params;
   const poster = params.poster ?? postGeminiInteraction;
-  if (words.length === 0 || words.length > 900) return null;
+  if (words.length === 0) return null;
 
-  const indexedSummary = words.map((w, idx) => `${idx}:${w.word}`).join(" ");
-  // Lightweight text-only polish via Gemini 3.5 Flash-Lite (₹0 Free Tier; no duplicate audio tokens).
-  // Phase 4 optional Ultra-Pro mode can restore audio-grounded gemini-4-hydrogen here.
-  const refineResp = await poster(
-    apiKey,
-    {
-      model: "gemini-3.5-flash-lite",
-      input: buildTextRefinementInstruction(languageCode, indexedSummary),
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: {
-          type: "object",
-          properties: {
-            spans: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  startIdx: { type: "integer" },
-                  endIdx: { type: "integer" },
-                  text: { type: "string" },
+  // Batch into <=350-word slices so even long chunks get complete translation/polish.
+  const BATCH_SIZE = 350;
+  const allOutput: TimedWord[] = [];
+  let anyChanged = false;
+
+  for (let offset = 0; offset < words.length; offset += BATCH_SIZE) {
+    const slice = words.slice(offset, offset + BATCH_SIZE);
+    const indexedSummary = slice.map((w, idx) => `${idx}:${w.word}`).join(" ");
+
+    const refineResp = await poster(
+      apiKey,
+      {
+        model: "gemini-3.5-flash-lite",
+        input: buildTextRefinementInstruction(
+          languageCode,
+          indexedSummary,
+          detectedSourceLang,
+        ),
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: {
+              spans: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    startIdx: { type: "integer" },
+                    endIdx: { type: "integer" },
+                    text: { type: "string" },
+                  },
+                  required: ["startIdx", "endIdx", "text"],
                 },
-                required: ["startIdx", "endIdx", "text"],
               },
             },
+            required: ["spans"],
           },
-          required: ["spans"],
         },
       },
-    },
-    45_000,
-  );
+      45_000,
+    );
 
-  const jsonText = extractResponseText(refineResp);
-  if (!jsonText) return null;
-  const parsed = JSON.parse(jsonText) as { spans?: RefineSpan[] };
-  if (!Array.isArray(parsed.spans) || parsed.spans.length === 0) return null;
-  return applyRefinedSpans(words, parsed.spans);
+    const jsonText = extractResponseText(refineResp);
+    if (!jsonText) {
+      allOutput.push(...slice);
+      continue;
+    }
+    const parsed = JSON.parse(jsonText) as { spans?: RefineSpan[] };
+    if (!Array.isArray(parsed.spans) || parsed.spans.length === 0) {
+      allOutput.push(...slice);
+      continue;
+    }
+    const refinedSlice = applyRefinedSpans(slice, parsed.spans);
+    allOutput.push(...refinedSlice);
+    anyChanged = true;
+  }
+
+  return anyChanged ? normalizeTimedWords(allOutput, 0) : null;
 }
 
 /**
- * Dual Free-Tier ASR Cascade for CapBitz Bitz AI:
- * 1) Uses Cloudflare Workers AI Free Tier (~10,000 Neurons/day ≈ 3.5+ hrs/day free)
- *    with @cf/openai/whisper-large-v3-turbo when configured.
- * 2) Automatically cascades to Google AI Studio Free Tier (gemini-3.5-transcribe)
- *    if Cloudflare hits daily quota/429 or is not configured.
- * 3) Applies text-only Gemini 3.5 Flash-Lite polish (₹0 Free Tier) when CAPBITZ_GEMINI_API_KEY
- *    is available — crucial for Hinglish Romanization, Indic spelling, and punctuation.
+ * Dual Free-Tier ASR + Cross-Language Subtitle Pipeline for Bitz AI:
+ * 1) Runs Cloudflare Workers AI Free Tier (@cf/openai/whisper-large-v3-turbo), auto-detecting
+ *    spoken language when target is English/Auto so non-English speech isn't corrupted.
+ * 2) Cascades seamlessly to Google AI Studio Free Tier (gemini-3.5-transcribe) if Cloudflare hits quota.
+ * 3) Runs text-only Gemini 3.5 Flash-Lite polish & cross-language translation (e.g. Hindi speech ->
+ *    English captions, Hindi -> Roman Hinglish, or English -> Hindi/regional).
+ * 4) If target is English ('en') and output still has non-Latin script (e.g. Gemini Flash-Lite
+ *    unavailable), falls back automatically to Cloudflare Whisper native `task: "translate"`.
  */
 export async function runFreeTierTranscription(
   params: FreeTierTranscriptionParams,
   deps?: {
     cfFetcher?: typeof fetchJsonWithTimeout;
     geminiPoster?: typeof postGeminiInteraction;
+    skipCloudflare?: boolean;
+    skipGemini?: boolean;
+    onProviderQuotaError?: (
+      provider: "cloudflare" | "gemini",
+      message: string,
+    ) => void | Promise<void>;
   },
 ): Promise<TranscriptionResult> {
   const cfAccount = (params.cloudflareAccountId ?? "").trim();
   const cfToken = (params.cloudflareApiToken ?? "").trim();
   const geminiKey = (params.geminiApiKey ?? "").trim();
-  const hasCloudflare = cfAccount.length > 0 && cfToken.length > 0;
-  const hasGemini = geminiKey.length > 0;
+  const hasCloudflare =
+    !deps?.skipCloudflare && cfAccount.length > 0 && cfToken.length > 0;
+  const hasGemini = !deps?.skipGemini && geminiKey.length > 0;
 
   if (!hasCloudflare && !hasGemini) {
     throw new Error(
-      "No ASR provider configured. Set CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN and/or CAPBITZ_GEMINI_API_KEY.",
+      deps?.skipCloudflare || deps?.skipGemini
+        ? "Bitz AI ASR providers are cooling down after quota limits. Please retry shortly."
+        : "No ASR provider configured. Set CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN and/or CAPBITZ_GEMINI_API_KEY.",
     );
   }
 
@@ -821,6 +1055,8 @@ export async function runFreeTierTranscription(
   let detectedLanguage = params.languageCode;
   let primaryTag = "";
   let cloudflareErr: unknown = null;
+  let cloudflareQuotaTripped = false;
+  let geminiQuotaTripped = false;
 
   if (hasCloudflare) {
     try {
@@ -838,6 +1074,11 @@ export async function runFreeTierTranscription(
       primaryTag = "cf-whisper-large-v3-turbo";
     } catch (err) {
       cloudflareErr = err;
+      const cfMsg = err instanceof Error ? err.message : String(err);
+      if (isQuotaOrRateLimitError(err)) {
+        cloudflareQuotaTripped = true;
+        await deps?.onProviderQuotaError?.("cloudflare", cfMsg);
+      }
       if (!hasGemini) throw err;
     }
   }
@@ -856,23 +1097,34 @@ export async function runFreeTierTranscription(
       words = gem.words;
       primaryTag = "gemini-3.5-transcribe";
     } catch (gemErr) {
+      const gemMsg = gemErr instanceof Error ? gemErr.message : String(gemErr);
+      if (isQuotaOrRateLimitError(gemErr)) {
+        geminiQuotaTripped = true;
+        await deps?.onProviderQuotaError?.("gemini", gemMsg);
+      }
       if (cloudflareErr) {
-        const cfMsg = cloudflareErr instanceof Error ? cloudflareErr.message : String(cloudflareErr);
-        const gemMsg = gemErr instanceof Error ? gemErr.message : String(gemErr);
-        throw new Error(`Free-tier ASR providers exhausted. Cloudflare: ${cfMsg} | Gemini: ${gemMsg}`);
+        const cfMsg =
+          cloudflareErr instanceof Error
+            ? cloudflareErr.message
+            : String(cloudflareErr);
+        throw new Error(
+          `Free-tier ASR providers exhausted. Cloudflare: ${cfMsg} | Gemini: ${gemMsg}`,
+        );
       }
       throw gemErr;
     }
   }
 
   let modelPipeline = primaryTag;
+  const targetNorm = params.languageCode.trim().toLowerCase();
 
-  if (hasGemini && words.length > 0 && words.length <= 900) {
+  if (hasGemini && !geminiQuotaTripped && words.length > 0) {
     try {
       const polished = await polishWordsTextOnlyWithGeminiFlashLite({
         apiKey: geminiKey,
         words,
         languageCode: params.languageCode,
+        detectedSourceLang: detectedLanguage,
         poster: deps?.geminiPoster,
       });
       if (polished && polished.length > 0) {
@@ -880,8 +1132,45 @@ export async function runFreeTierTranscription(
         transcript = polished.map((w) => w.word).join(" ");
         modelPipeline = `${primaryTag}+gemini-3.5-flash-lite`;
       }
+    } catch (polishErr) {
+      const pMsg =
+        polishErr instanceof Error ? polishErr.message : String(polishErr);
+      if (isQuotaOrRateLimitError(polishErr)) {
+        await deps?.onProviderQuotaError?.("gemini", pMsg);
+      }
+      // Fall through cleanly; if target is 'en' and script is still non-Latin, Cloudflare translate catches it below.
+    }
+  }
+
+  // Native Cloudflare translation safety net if user requested English subtitles on
+  // non-English audio and Flash-Lite wasn't configured or failed to translate it.
+  if (
+    hasCloudflare &&
+    !cloudflareQuotaTripped &&
+    targetNorm === "en" &&
+    (containsNonAsciiLetterScript(transcript) ||
+      (baseLang(detectedLanguage) !== "" &&
+        baseLang(detectedLanguage) !== "en" &&
+        !modelPipeline.includes("gemini-3.5-flash-lite")))
+  ) {
+    try {
+      const cfTranslated = await transcribeWithCloudflareFreeTier({
+        accountId: cfAccount,
+        apiToken: cfToken,
+        audioBase64: params.audioBase64,
+        languageCode: params.languageCode,
+        durationMs: params.durationMs,
+        task: "translate",
+        sourceLanguageOverride: baseLang(detectedLanguage) || "",
+        fetcher: deps?.cfFetcher,
+      });
+      if (cfTranslated.words.length > 0) {
+        words = cfTranslated.words;
+        transcript = cfTranslated.transcript;
+        modelPipeline = "cf-whisper-translate";
+      }
     } catch {
-      // Preserve Pass-1 timed words silently if Gemini Flash-Lite hits RPM limit.
+      // Keep best available transcript if Cloudflare translate fallback hits quota.
     }
   }
 
@@ -891,6 +1180,110 @@ export async function runFreeTierTranscription(
     detectedLanguage,
     modelPipeline,
   };
+}
+
+/**
+ * Translates existing timed subtitle cues cleanly into `targetLanguageCode` via
+ * text-only Gemini 3.5 Flash-Lite while keeping exact cue timings locked.
+ */
+export async function translateCuesWithGeminiFlashLite(
+  params: {
+    apiKey: string;
+    cues: CaptionCueInput[];
+    targetLanguageCode: string;
+  },
+  deps?: {
+    geminiPoster?: typeof postGeminiInteraction;
+  },
+): Promise<TranslatedCueOutput[]> {
+  const { apiKey, cues, targetLanguageCode } = params;
+  const poster = deps?.geminiPoster ?? postGeminiInteraction;
+  if (cues.length === 0) return [];
+
+  const targetLabel = getTargetLanguageLabel(targetLanguageCode);
+  const BATCH_SIZE = 45;
+  const out: TranslatedCueOutput[] = [];
+
+  for (let offset = 0; offset < cues.length; offset += BATCH_SIZE) {
+    const batch = cues.slice(offset, offset + BATCH_SIZE);
+    const cueLines = batch
+      .map((c, idx) => `${idx}: ${c.text.replace(/\s+/g, " ").trim()}`)
+      .join("\n");
+
+    const prompt = [
+      "You are an expert Bitz AI video subtitle translator.",
+      `Target language: ${targetLabel}.`,
+      `Translate EVERY numbered subtitle line strictly into fluent, concise ${targetLabel}.`,
+      "Rules:",
+      "1) Keep creator subtitle pacing natural and concise (fits mobile video overlay cleanly).",
+      `2) EVERY line must be output strictly in ${targetLabel} — never leave foreign source script unless natural loanwords/names.`,
+      "3) Preserve all indices 0 to M-1 in order.",
+      "",
+      `Subtitle lines:\n${cueLines}`,
+    ].join("\n");
+
+    const resp = await poster(
+      apiKey,
+      {
+        model: "gemini-3.5-flash-lite",
+        input: prompt,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: {
+              items: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    index: { type: "integer" },
+                    text: { type: "string" },
+                  },
+                  required: ["index", "text"],
+                },
+              },
+            },
+            required: ["items"],
+          },
+        },
+      },
+      45_000,
+    );
+
+    const jsonText = extractResponseText(resp);
+    const translatedByIndex = new Map<number, string>();
+    if (jsonText) {
+      const parsed = JSON.parse(jsonText) as {
+        items?: Array<{ index?: number; text?: string }>;
+      };
+      for (const item of parsed.items ?? []) {
+        if (
+          typeof item.index === "number" &&
+          Number.isInteger(item.index) &&
+          typeof item.text === "string" &&
+          item.text.trim().length > 0
+        ) {
+          translatedByIndex.set(item.index, item.text.trim());
+        }
+      }
+    }
+
+    for (let i = 0; i < batch.length; i++) {
+      const orig = batch[i];
+      const nextText = translatedByIndex.get(i) ?? orig.text;
+      out.push({
+        id: orig.id,
+        text: nextText,
+        startMs: orig.startMs,
+        endMs: orig.endMs,
+        words: distributeWordsAcrossSpan(nextText, orig.startMs, orig.endMs),
+      });
+    }
+  }
+
+  return out;
 }
 
 export async function runHighAccuracyTranscription(params: {

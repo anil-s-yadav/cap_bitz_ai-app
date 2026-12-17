@@ -24,7 +24,8 @@ class TokensPill extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(20),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: AppColors.gold.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(20),
@@ -37,29 +38,27 @@ class TokensPill extends StatelessWidget {
                 children: [
                   const Icon(
                     Icons.toll_rounded,
-                    size: 13.5,
+                    size: 18,
                     color: AppColors.goldBright,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 5),
                   Text(
-                    state.isProSubscribed ? 'PRO' : '${state.credits}',
+                    '${state.credits}',
                     style: AppTextStyles.tabularTimestamp.copyWith(
-                      fontSize: 11.5,
+                      fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: AppColors.goldBright,
                     ),
                   ),
-                  if (!state.isProSubscribed) ...[
-                    const SizedBox(width: 3),
-                    Text(
-                      'Tokens',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+                  const SizedBox(width: 3.5),
+                  Text(
+                    'Tokens',
+                    style: AppTextStyles.caption.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -89,14 +88,78 @@ class TopBarRightActions extends StatelessWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (state.isProActive)
+              Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.emerald.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.emeraldBright.withValues(alpha: 0.50),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.verified_rounded,
+                      size: 18,
+                      color: AppColors.emeraldBright,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'PRO',
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.emeraldBright,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              InkWell(
+                onTap: onPremiumTap,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  decoration: BoxDecoration(
+                    gradient: AppColors.goldBadgeGradient,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 18,
+                        color: AppColors.onAccent,
+                      ),
+                      const SizedBox(width: 4.5),
+                      Text(
+                        'Go Pro',
+                        style: AppTextStyles.caption.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.onAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(width: 6),
             InkWell(
               onTap: onNotificationsTap,
               borderRadius: BorderRadius.circular(20),
               child: Container(
-                width: 34,
-                height: 34,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: AppColors.surfacePill,
+                  color: const Color.fromARGB(255, 34, 60, 148),
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.border),
                 ),
@@ -105,62 +168,22 @@ class TopBarRightActions extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.notifications_none_rounded,
-                      size: 19,
+                      size: 22,
                       color: AppColors.textPrimary,
                     ),
                     if (unread > 0)
                       Positioned(
-                        top: 7,
-                        right: 7,
+                        top: 8,
+                        right: 8,
                         child: Container(
-                          width: 7,
-                          height: 7,
+                          width: 8,
+                          height: 8,
                           decoration: const BoxDecoration(
                             color: AppColors.redBright,
                             shape: BoxShape.circle,
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: onPremiumTap,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  gradient: state.isProActive
-                      ? AppColors.emeraldCtaGradient
-                      : AppColors.goldBadgeGradient,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.workspace_premium_rounded,
-                      size: 15,
-                      color: AppColors.onAccent,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      state.isProSubscribed
-                          ? 'PRO'
-                          : state.hasTrialAccess
-                          ? 'PRO • ${state.trialDaysRemaining}D'
-                          : 'Premium',
-                      style: AppTextStyles.caption.copyWith(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.onAccent,
-                      ),
-                    ),
                   ],
                 ),
               ),

@@ -5,14 +5,17 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../data/datasources/ad_service.dart';
 import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/whisper_language.dart';
+import '../blocs/credits/credits_bloc.dart';
 import '../blocs/export/export_bloc.dart';
+import 'premium_sheet.dart';
 import 'srt_ass_preview_sheet.dart';
 
 /// Bottom sheet matching CapBitz's dark elevated sheet styling for export
 /// configuration, live FFmpeg burn-in progress, and gallery completion.
-class ExportBottomSheet extends StatelessWidget {
+class ExportBottomSheet extends StatefulWidget {
   const ExportBottomSheet({
     super.key,
     required this.project,
@@ -41,6 +44,32 @@ class ExportBottomSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  @override
+  State<ExportBottomSheet> createState() => _ExportBottomSheetState();
+}
+
+class _ExportBottomSheetState extends State<ExportBottomSheet> {
+  bool _preparingExport = false;
+
+  CaptionProject get project => widget.project;
+
+  Future<void> _handleStartExport(BuildContext context) async {
+    if (_preparingExport) return;
+    setState(() => _preparingExport = true);
+    try {
+      final isPro = context.read<CreditsBloc>().state.isProActive;
+      if (!isPro && sl.isRegistered<AdService>()) {
+        await sl<AdService>().showExportInterstitialAd(isProActive: false);
+      }
+      if (!context.mounted) return;
+      context.read<ExportBloc>().add(StartExportRequested(widget.project));
+    } finally {
+      if (mounted) {
+        setState(() => _preparingExport = false);
+      }
+    }
   }
 
   @override
@@ -192,10 +221,67 @@ class ExportBottomSheet extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        Builder(
+          builder: (context) {
+            final isPro = context.select(
+              (CreditsBloc b) => b.state.isProActive,
+            );
+            if (isPro) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.32),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.campaign_outlined,
+                      size: 16,
+                      color: AppColors.goldBright,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Free exports show a short ad • Go Pro for ad-free HD',
+                        style: AppTextStyles.caption,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => PremiumSheet.show(context),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'Go Pro',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.goldBright,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
         ElevatedButton(
-          onPressed: () =>
-              context.read<ExportBloc>().add(StartExportRequested(project)),
+          onPressed: _preparingExport
+              ? null
+              : () => _handleStartExport(context),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.emerald,
             foregroundColor: Colors.white,
@@ -204,10 +290,19 @@ class ExportBottomSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-          child: const Text(
-            'Export to Gallery',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
+          child: _preparingExport
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text(
+                  'Export to Gallery',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
         ),
       ],
     );

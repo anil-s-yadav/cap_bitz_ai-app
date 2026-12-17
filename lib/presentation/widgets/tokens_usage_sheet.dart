@@ -106,6 +106,49 @@ class TokensUsageSheet extends StatelessWidget {
                         controller: scrollController,
                         padding: const EdgeInsets.only(top: 6, bottom: 12),
                         children: [
+                          if (state.statusMessage != null) ...[
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color:
+                                    (state.statusIsError
+                                            ? AppColors.red
+                                            : AppColors.emerald)
+                                        .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color:
+                                      (state.statusIsError
+                                              ? AppColors.redBright
+                                              : AppColors.emeraldBright)
+                                          .withValues(alpha: 0.52),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    state.statusIsError
+                                        ? Icons.error_outline_rounded
+                                        : Icons.check_circle_outline_rounded,
+                                    color: state.statusIsError
+                                        ? AppColors.redBright
+                                        : AppColors.emeraldBright,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      state.statusMessage!,
+                                      style: AppTextStyles.bodyMedium.copyWith(
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           if (shortBy > 0 && videoDurationMs != null) ...[
                             Container(
                               padding: const EdgeInsets.all(12),
@@ -171,8 +214,6 @@ class TokensUsageSheet extends StatelessWidget {
                                 Text(
                                   state.isProSubscribed
                                       ? 'Generate and regenerate captions on videos of any length without limits.'
-                                      : state.hasTrialAccess
-                                      ? 'Free Pro trial active (${state.trialDaysRemaining} days left) — generate captions without token limits.'
                                       : '+${state.dailyDepositAmount} tokens added daily by default to your wallet.',
                                   style: AppTextStyles.bodyMedium.copyWith(
                                     color: AppColors.textPrimary,
@@ -183,16 +224,14 @@ class TokensUsageSheet extends StatelessWidget {
                                   spacing: 8,
                                   runSpacing: 6,
                                   children: state.isProActive
-                                      ? [
-                                          const _InfoChip(
+                                      ? const [
+                                          _InfoChip(
                                             icon: Icons.all_inclusive_rounded,
                                             label: 'Unlimited Generations',
                                           ),
                                           _InfoChip(
                                             icon: Icons.verified_rounded,
-                                            label: state.isProTrialActive
-                                                ? '${state.trialDaysRemaining}d Trial Left'
-                                                : 'Ad-Free Pro',
+                                            label: 'Ad-Free Pro',
                                           ),
                                         ]
                                       : [
@@ -206,6 +245,11 @@ class TokensUsageSheet extends StatelessWidget {
                                                 .play_circle_outline_rounded,
                                             label:
                                                 '+${TokenCostPolicy.watchAdRewardTokens} Per Ad',
+                                          ),
+                                          _InfoChip(
+                                            icon: Icons.campaign_outlined,
+                                            label:
+                                                '${state.remainingAdsToday}/${state.maxDailyAds} Ads Left Today',
                                           ),
                                         ],
                                 ),
@@ -257,32 +301,38 @@ class TokensUsageSheet extends StatelessWidget {
                           Expanded(
                             flex: 4,
                             child: OutlinedButton.icon(
-                              onPressed: () {
-                                context.read<CreditsBloc>().add(
-                                  const ClaimBonusAdCreditsRequested(),
-                                );
-                                ScaffoldMessenger.maybeOf(context)
-                                  ?..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '+${TokenCostPolicy.watchAdRewardTokens} tokens added! (${state.credits + TokenCostPolicy.watchAdRewardTokens} remaining)',
+                              onPressed:
+                                  state.isWatchingAd ||
+                                      state.remainingAdsToday <= 0
+                                  ? null
+                                  : () {
+                                      context.read<CreditsBloc>().add(
+                                        const ClaimBonusAdCreditsRequested(),
+                                      );
+                                    },
+                              icon: state.isWatchingAd
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.goldBright,
                                       ),
+                                    )
+                                  : const Icon(
+                                      Icons.play_circle_outline_rounded,
+                                      size: 16,
+                                      color: AppColors.goldBright,
                                     ),
-                                  );
-                              },
-                              icon: const Icon(
-                                Icons.play_circle_outline_rounded,
-                                size: 16,
-                                color: AppColors.goldBright,
-                              ),
-                              label: const FittedBox(
+                              label: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  'Watch Ad (+5)',
+                                  state.remainingAdsToday <= 0
+                                      ? 'Daily Ad Limit'
+                                      : 'Watch Ad (+${TokenCostPolicy.watchAdRewardTokens})',
                                   maxLines: 1,
                                   softWrap: false,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 12.5,
                                   ),

@@ -103,8 +103,6 @@ class NotificationsSheet extends StatelessWidget {
                                 Text(
                                   state.isProSubscribed
                                       ? 'Ad-free HD exports & unlimited captioning active'
-                                      : state.hasTrialAccess
-                                      ? 'Pro trial active (${state.trialDaysRemaining}d left) • Unlimited generations'
                                       : '+${state.dailyDepositAmount} tokens deposited automatically every day',
                                   style: AppTextStyles.caption,
                                 ),

@@ -1,6 +1,7 @@
 import 'package:cap_bitz/core/utils/subtitle_formatter.dart';
 import 'package:cap_bitz/domain/entities/caption_cue.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -52,5 +53,27 @@ void main() {
       expect(ass, contains('Noto Sans Devanagari'));
       expect(ass, contains(r'\t('));
     });
+
+    test(
+      'supports 10 px font, outside-safe-zone vertical margin, and custom outlineColor',
+      () {
+        final ass = SubtitleFormatter.toAss(
+          cues: cues,
+          style: const CaptionStyleConfig(
+            preset: CaptionPreset.activeWordHighlight,
+            fontSize: 10,
+            verticalPosition: 0.96,
+            hasOutline: true,
+            outlineColor: Color(0xFFFF0000),
+          ),
+          videoWidth: 1080,
+          videoHeight: 1920,
+        );
+
+        // Red (#FF0000) in ASS ABGR hex is &H000000FF; Fontsize 10 * (1920/720) = 27.
+        expect(ass, contains(',27,'));
+        expect(ass, contains('&H000000FF'));
+      },
+    );
   });
 }

@@ -6,12 +6,17 @@ AI video captioning studio for Android/iOS with exact word-level timestamps, cre
 
 ## Live Backend Status (Firebase Project: `capbitz-4c999`)
 
-The Cloud Function `transcribeAudio` (`us-central1`, Node.js 22 Gen 2) is **already deployed** on `capbitz-4c999` ([functions/src/index.ts](functions/src/index.ts)).
-
-It runs a **₹0 Dual Free-Tier Cascade** ([functions/src/transcribe_pipeline.ts](functions/src/transcribe_pipeline.ts)):
-1. **Primary (Cloudflare Workers AI Free Tier):** `@cf/openai/whisper-large-v3-turbo` (`vad_filter: true`, ~10,000 Neurons/day ≈ ~3.5+ hrs/day free).
-2. **Automatic Fallback (Google AI Studio Free Tier):** `models/gemini-3.5-transcribe` (`timestamp_granularities: ["word"]`) if Cloudflare hits quota/`429` or is unconfigured.
-3. **Text-Only Script Polish (Google AI Studio Free Tier):** `gemini-3.5-flash-lite` (no duplicate audio upload) for Roman Hinglish, regional Indic spelling, and creator punctuation while keeping word timings synced.
+Cloud Firestore `(default)` Standard database + `firestore.rules` + Cloud Functions (`us-central1`, Node.js 22 Gen 2) are **deployed** on `capbitz-4c999` ([functions/src/index.ts](functions/src/index.ts), [functions/src/wallet.ts](functions/src/wallet.ts), [firestore.rules](firestore.rules)):
+- **Bitz AI Transcription (`transcribeAudio`):** Runs the **₹0 Dual Free-Tier Cascade** ([functions/src/transcribe_pipeline.ts](functions/src/transcribe_pipeline.ts)) with atomic server-side Firestore token reservation & automatic refund on ASR error (single charge across multi-chunk jobs via `jobId`).
+  1. **Primary (Cloudflare Workers AI Free Tier):** `@cf/openai/whisper-large-v3-turbo` (`vad_filter: true`, ~10,000 Neurons/day ≈ ~3.5+ hrs/day free).
+  2. **Automatic Fallback (Google AI Studio Free Tier):** `models/gemini-3.5-transcribe` (`timestamp_granularities: ["word"]`) if Cloudflare hits quota/`429` or is unconfigured.
+  3. **Text-Only Script Polish & Instant Translation (`translateCaptions`):** `gemini-3.5-flash-lite` (no duplicate audio upload) for Roman Hinglish, regional Indic spelling, and fast editor translation while keeping word timings synced.
+- **Server-Side Token Wallet & API Burnout Guard (`syncUserWallet`, `grantAdReward`, `verifyAndApplyPurchase`, [functions/src/burnout_guard.ts](functions/src/burnout_guard.ts)):**
+  - `20` starter tokens on first verified Google Sign-In + `+10` free tokens per UTC day.
+  - Duration pricing: `<10m = 5` | `10-30m = 10` | `30-60m = 20` | `>1h = 35` Tokens.
+  - Rewarded Ads (`+5` Tokens, server-capped at `10` ads/day) + Banner & Export Interstitial Ads via `google_mobile_ads` (currently configured with Google official **Test IDs**).
+  - Google Play Billing SKUs via `in_app_purchase`: `capbitz_tokens_100` (`₹99`), `capbitz_pro_monthly` (`₹199/mo`), `capbitz_pro_yearly` (`₹1,199/yr`, 50% OFF) — ad-free & unlimited captions.
+  - **API Burnout Protection:** Per-user cooldowns (`4s` ASR / `5s` Translate), daily fair-use limits (`35m/day` Free, `90m/day` Pro ASR; `15/day` Free, `80/day` Pro Translate), payload bounds (`15m` chunk, `2h` video, `180` translate cues), global RPM ceiling (`25/min`), global daily safety budgets (`240 ASR mins/day`, `2,000 translates/day`), shared Firestore circuit breakers on Cloudflare/Gemini `429` errors (no double retries on `429`), `maxInstances: 10`, and emergency `BITZ_AI_DISABLED=true` kill switch.
 
 ---
 
@@ -28,6 +33,12 @@ It runs a **₹0 Dual Free-Tier Cascade** ([functions/src/transcribe_pipeline.ts
 
    # https://aistudio.google.com/apikey
    CAPBITZ_GEMINI_API_KEY=
+
+   # Optional API Burnout Guard tuning & emergency switch
+   CAPBITZ_MAX_GLOBAL_RPM=25
+   CAPBITZ_MAX_GLOBAL_DAILY_ASR_MINUTES=240
+   CAPBITZ_MAX_GLOBAL_DAILY_TRANSLATES=2000
+   BITZ_AI_DISABLED=false
    ```
 2. **Redeploy `transcribeAudio` with your `.env` values:**
    ```powershell
@@ -65,18 +76,12 @@ flutter run --dart-define=CAPBITZ_GEMINI_API_KEY=your_key_here
 
 ## Development Roadmap (Phases 1 → 4)
 
-All Phase 2/3 code (`CreditsBloc`, Ads/Tokens/Pro UI, `ModelManagerPage`, `LocalTranscriptionRepository`) is preserved in comments or existing BLoCs — **nothing important was deleted**.
-
-- **Phase 1 (Current — ₹0 Dev Build):**
-  - Free for all, 0 MB local model downloads, offline transcription blocked, **Bitz AI** branding across Home, Config, Processing, Editor, Projects, and Settings.
-  - Projects filters: `All`, `Reels 9:16`, `Landscape 16:9` (+ search by language name/code).
-- **Phase 2 (Ads):**
-  - Restore Rewarded Ads & Export Interstitial Ads; keep free usage guarded (`≤ 2 min` clips, daily ad cap) so ad eCPM stays cash-positive.
-- **Phase 3 (Auth, Tokens & Google Play Billing):**
-  - Google Sign-In (`firebase_auth`), Firestore server-side token reservation/refund hooks (comment slots marked in `functions/src/index.ts`), and **Google Play Billing** (UPI Autopay friendly; no Razorpay needed inside Play Store apps):
-    - Replace cardless 30-day unlimited trial with **3 Free Reels** on install or UPI-attached **7-day trial**.
-    - Recommended India/Global pricing: **₹99** token pack (`60 mins`), **₹199/mo** Pro (`200 mins/mo` fair-use), **₹1,199/yr** Pro (`2,400 mins/yr`).
-  - When scaling past free tiers, spill over Whisper traffic to low-cost paid ASR (e.g., DeepInfra `whisper-large-v3-turbo` at `$0.0002/min` + text-only `gemini-3.5-flash-lite` Hinglish polish).
-  - Switch keys in `functions/src/index.ts` from `.env` to `defineSecret(...)` (Secret Manager) and enable Firebase App Check (`ENFORCE_APP_CHECK=true` with Play Integrity).
-- **Phase 4 (Play Store Release):**
-  - Final store build & release on Google Play (`com.example.cap_bitz` / production package ID check, Play Integrity SHA-256 fingerprints registered in App Check).
+- **Phase 1 (Complete):** ₹0 dual free-tier Bitz AI backend, forced Google Sign-In, 0 MB local model downloads, offline blocking, proportional template previews, expanded timeline editor.
+- **Phase 2 & Phase 3 (Complete — Active in Dev):**
+  - Google AdMob banners, export interstitials, and rewarded video ads (`+5` Tokens, max `10/day`) using Google Test IDs (`--dart-define` overrides ready).
+  - Strict Cloud Firestore `users/{uid}` server wallet + `transactions/{txnId}` ledger (`firestore.rules` bans client balance mutations), `20` starter + `+10` daily free tokens (no 30-day cardless bypass), Play Billing SKUs (`capbitz_tokens_100`, `capbitz_pro_monthly`, `capbitz_pro_yearly`).
+- **Phase 4 (Play Store Production Release Checklist):**
+  1. Replace test AdMob App IDs & Ad Unit IDs (`android/app/src/main/AndroidManifest.xml`, `ios/Runner/Info.plist`, `--dart-define=ADMOB_*`).
+  2. Create matching products `capbitz_tokens_100`, `capbitz_pro_monthly`, `capbitz_pro_yearly` in **Google Play Console** (7-day trial configured inside Play Console offer).
+  3. Add server-to-server Google Play Developer API (`androidpublisher.purchases.*`) receipt validation inside `verifyAndApplyPurchase` ([functions/src/index.ts](functions/src/index.ts)).
+  4. Migrate `.env` keys to Firebase Secret Manager (`defineSecret(...)`), set `ENFORCE_APP_CHECK=true`, and register release SHA-256 Play Integrity fingerprints.

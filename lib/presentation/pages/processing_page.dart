@@ -10,8 +10,7 @@ import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/credits/credits_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
-// Phase 1 hides model/token pills while free Cloud AI is active:
-// import '../widgets/active_model_pill.dart';
+import '../widgets/ad_banner_strip.dart';
 import '../widgets/mock_video_canvas.dart';
 import 'caption_editor_page.dart';
 
@@ -213,7 +212,7 @@ class _ProcessingPageState extends State<ProcessingPage> {
                                     const SizedBox(width: 6),
                                     Flexible(
                                       child: Text(
-                                        'Studio Quality',
+                                        'High Accuracy',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTextStyles.bodyMedium
@@ -291,6 +290,9 @@ class _ProcessingPageState extends State<ProcessingPage> {
                       ),
                     ],
                     const Spacer(),
+                    const Center(
+                      child: AdBannerStrip(margin: EdgeInsets.only(bottom: 6)),
+                    ),
                     if (state.status != ProcessingStatus.failure)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),

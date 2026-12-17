@@ -307,6 +307,7 @@ class SqfliteProjectRepository implements ProjectRepository {
     'fontSize': s.fontSize,
     'textColor': s.textColor.toARGB32(),
     'highlightColor': s.highlightColor.toARGB32(),
+    'outlineColor': s.outlineColor.toARGB32(),
     'hasOutline': s.hasOutline,
     'hasShadow': s.hasShadow,
     'backgroundOpacity': s.backgroundOpacity,
@@ -324,6 +325,9 @@ class SqfliteProjectRepository implements ProjectRepository {
       fontSize: (map['fontSize'] as num?)?.toDouble() ?? 21.0,
       textColor: Color(map['textColor'] as int? ?? Colors.white.toARGB32()),
       highlightColor: Color(map['highlightColor'] as int? ?? 0xFF34D399),
+      outlineColor: Color(
+        map['outlineColor'] as int? ?? Colors.black.toARGB32(),
+      ),
       hasOutline: map['hasOutline'] as bool? ?? false,
       hasShadow: map['hasShadow'] as bool? ?? true,
       backgroundOpacity: (map['backgroundOpacity'] as num?)?.toDouble() ?? 0.80,

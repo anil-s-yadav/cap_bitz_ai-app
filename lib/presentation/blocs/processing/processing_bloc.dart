@@ -159,8 +159,11 @@ class ProcessingBloc extends Bloc<ProcessingEvent, ProcessingState> {
     final update = event.update;
     if (update.stage == ProcessingStage.completed && _activeRequest != null) {
       final req = _activeRequest!;
+      final detected = _transcriptionRepository.getLastDetectedLanguageCode();
       final resolvedLang = req.languageCode == 'auto'
-          ? req.video.suggestedLanguageCode
+          ? ((detected != null && detected.trim().isNotEmpty)
+                ? detected.trim()
+                : req.video.suggestedLanguageCode)
           : req.languageCode;
       final project = CaptionProject(
         id: 'proj_${DateTime.now().millisecondsSinceEpoch}',

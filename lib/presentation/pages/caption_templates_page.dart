@@ -15,6 +15,7 @@ import '../../domain/entities/caption_style_config.dart';
 import '../../domain/entities/caption_template_item.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
 import '../blocs/settings/settings_bloc.dart';
+import '../widgets/ad_banner_strip.dart';
 import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/language_picker_sheet.dart';
 import '../widgets/mock_video_canvas.dart';
@@ -85,16 +86,14 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
   }
 
   Future<void> _launchVideoSelection(CaptionTemplateItem template) async {
-    final defaultLang = context.read<SettingsBloc>().state.defaultLanguageCode;
-    final chosenLang = defaultLang == 'auto'
-        ? template.languageCode
-        : defaultLang;
+    // Templates only define visual style & density; always honor the user's
+    // selected default subtitle language (including 'auto' / Auto-Detect)
+    // instead of forcing template.languageCode ('en').
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => VideoPickerPage(
           initialPreset: template.style.preset,
           initialDensity: template.density,
-          initialLanguageCode: chosenLang,
         ),
       ),
     );
@@ -216,6 +215,12 @@ class _CaptionTemplatesPageState extends State<CaptionTemplatesPage> {
                         ),
                       );
                     },
+                  ),
+                ),
+                const SafeArea(
+                  top: false,
+                  child: Center(
+                    child: AdBannerStrip(margin: EdgeInsets.fromLTRB(0, 6, 0, 8)),
                   ),
                 ),
               ],

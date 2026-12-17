@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_app_check/firebase_app_check.dart';
 // Phase 1 Security: Anonymous sign-in disabled to prevent quota/token bypass.
 // import 'package:firebase_auth/firebase_auth.dart';
@@ -9,6 +11,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'core/constants/app_constants.dart';
 import 'core/di/injection_container.dart';
 import 'core/theme/app_theme.dart';
+import 'data/datasources/ad_service.dart';
+import 'data/datasources/billing_service.dart';
 import 'firebase_options.dart';
 import 'presentation/blocs/auth/auth_cubit.dart';
 import 'presentation/blocs/credits/credits_bloc.dart';
@@ -44,6 +48,12 @@ Future<void> main() async {
   }
   */
   await configureDependencies();
+  if (sl.isRegistered<AdService>()) {
+    unawaited(sl<AdService>().initialize());
+  }
+  if (sl.isRegistered<BillingService>()) {
+    unawaited(sl<BillingService>().initialize());
+  }
   runApp(const CapBitzApp());
 }
 

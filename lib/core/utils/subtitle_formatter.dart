@@ -31,15 +31,17 @@ abstract final class SubtitleFormatter {
   }) {
     final fontName = _selectAssFontForCues(cues);
     final scaledFontSize = (style.fontSize * (videoHeight / 720)).round().clamp(
-      18,
+      14,
       120,
     );
     final marginV = ((1.0 - style.verticalPosition) * videoHeight)
         .round()
-        .clamp(24, videoHeight - 40);
+        .clamp(8, videoHeight - 16);
     final primaryAss = _colorToAss(style.textColor);
     final secondaryAss = _colorToAss(style.highlightColor);
-    final outlineAss = style.hasOutline ? '&H00000000' : '&HFF000000';
+    final outlineAss = style.hasOutline
+        ? _colorToAss(style.outlineColor)
+        : '&HFF000000';
     final backAlpha = style.preset == CaptionPreset.pillBackground
         ? ((1.0 - style.backgroundOpacity) * 255).round().clamp(0, 255)
         : 160;
@@ -55,7 +57,7 @@ abstract final class SubtitleFormatter {
 
     final buffer = StringBuffer()
       ..writeln('[Script Info]')
-      ..writeln('Title: CapBitz AI Export')
+      ..writeln('Title: CapBitz Export')
       ..writeln('ScriptType: v4.00+')
       ..writeln('PlayResX: $videoWidth')
       ..writeln('PlayResY: $videoHeight')

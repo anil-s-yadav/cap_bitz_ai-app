@@ -1,14 +1,17 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:cap_bitz/core/constants/app_constants.dart';
 import 'package:cap_bitz/data/datasources/app_preferences.dart';
 import 'package:cap_bitz/domain/entities/caption_style_config.dart';
 import 'package:cap_bitz/domain/entities/media_video_item.dart';
 import 'package:cap_bitz/presentation/blocs/caption_editor/caption_editor_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/credits/credits_bloc.dart';
+import 'package:cap_bitz/presentation/blocs/import_config/import_config_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/model_manager/model_manager_bloc.dart';
 import 'package:cap_bitz/presentation/blocs/processing/processing_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/test_di.dart';
 import 'mocks/mock_model_repository.dart';
 import 'mocks/mock_project_repository.dart';
 import 'mocks/mock_seed_data.dart';
@@ -94,27 +97,22 @@ void main() {
 
   group('CreditsBloc', () {
     blocTest<CreditsBloc, CreditsState>(
-      'treats 30-day free trial as Pro unlimited and enables token billing after expiry',
+      'starts with 20 starter tokens on Free tier, enforces spend guard, grants +10/+5, and refunds cleanly',
       build: () => CreditsBloc(),
       act: (bloc) => bloc
-        // Active 30-day trial -> unlimited tokens (spend/ad are no-ops)
         ..add(const SpendCreditsRequested(5))
-        ..add(const ClaimBonusAdCreditsRequested())
-        // End trial -> switches to Free-tier 20-token system
-        ..add(const ToggleTrialSimulationRequested())
-        ..add(const SpendCreditsRequested(5))
+        ..add(const SpendCreditsRequested(50)) // overspend ignored
         ..add(const ClaimDailyDepositRequested())
         ..add(const ClaimBonusAdCreditsRequested())
         ..add(const RefundCreditsRequested(5)),
       expect: () => [
         isA<CreditsState>()
-            .having((s) => s.hasTrialAccess, 'trial ended', isFalse)
             .having((s) => s.isProActive, 'pro inactive', isFalse)
-            .having((s) => s.hasPaidModelAccess, 'paid locked', isFalse)
-            .having((s) => s.credits, 'starter credits preserved', 20),
-        isA<CreditsState>().having((s) => s.credits, 'credits after spend', 15),
+            .having((s) => s.credits, 'credits after spend', 15),
         isA<CreditsState>().having((s) => s.credits, 'credits after daily', 25),
-        isA<CreditsState>().having((s) => s.credits, 'credits after ad', 30),
+        isA<CreditsState>()
+            .having((s) => s.credits, 'credits after ad', 30)
+            .having((s) => s.adsWatchedToday, 'ads count', 1),
         isA<CreditsState>().having(
           (s) => s.credits,
           'credits after refund',
@@ -124,58 +122,26 @@ void main() {
     );
 
     test(
-      'keeps Pro trial unlimited until day 30, then persists tokens & +10 daily deposit post-trial',
+      'persists tokens with +10 daily deposit once per calendar day (no cardless trial bypass) until Pro purchase',
       () async {
         SharedPreferences.setMockInitialValues({});
         var currentDay = DateTime(2026, 12, 5, 10, 0);
         final prefs = await AppPreferences.create();
 
-        // Day 1: Fresh install starts 30-day Free Pro trial (unlimited tokens).
+        // Day 1: Fresh install starts with 20 starter tokens and Pro inactive.
         final blocDay1 = CreditsBloc(
           preferences: prefs,
           clock: () => currentDay,
         );
         expect(blocDay1.state.credits, 20);
-        expect(blocDay1.state.trialDaysRemaining, 30);
-        expect(blocDay1.state.isProActive, isTrue);
+        expect(blocDay1.state.isProActive, isFalse);
 
-        // Generating during trial spends 0 tokens.
         blocDay1.add(const SpendCreditsRequested(5));
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(blocDay1.state.credits, 20);
+        expect(blocDay1.state.credits, 15);
         await blocDay1.close();
 
-        // Day 2: Trial still active -> countdown ticks down without stockpiling daily tokens.
-        currentDay = DateTime(2026, 12, 6, 9, 0);
-        final blocDay2 = CreditsBloc(
-          preferences: prefs,
-          clock: () => currentDay,
-        );
-        expect(blocDay2.state.trialDaysRemaining, 29);
-        expect(blocDay2.state.isProActive, isTrue);
-        expect(blocDay2.state.credits, 20);
-        await blocDay2.close();
-
-        // Day 35 (past 30-day expiry): switches to Free tier, deposits +10 for new day (20 -> 30).
-        currentDay = currentDay.add(const Duration(days: 30));
-        final blocExpired = CreditsBloc(
-          preferences: prefs,
-          clock: () => currentDay,
-        );
-        expect(blocExpired.state.trialDaysRemaining, 0);
-        expect(blocExpired.state.isProActive, isFalse);
-        expect(blocExpired.state.credits, 30);
-
-        blocExpired.add(const SpendCreditsRequested(15));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(blocExpired.state.credits, 15);
-        // Overspend attempt must be rejected rather than clamping to 0.
-        blocExpired.add(const SpendCreditsRequested(20));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(blocExpired.state.credits, 15);
-        await blocExpired.close();
-
-        // Same post-trial day reopen keeps exact balance without extra +10.
+        // Same day reopen keeps exact balance without extra +10.
         final blocSameDay = CreditsBloc(
           preferences: prefs,
           clock: () => currentDay.add(const Duration(hours: 4)),
@@ -183,15 +149,89 @@ void main() {
         expect(blocSameDay.state.credits, 15);
         await blocSameDay.close();
 
-        // Next post-trial calendar day auto-deposits +10 once.
-        currentDay = currentDay.add(const Duration(days: 1));
-        final blocNextPostTrial = CreditsBloc(
+        // Day 2: Next calendar day auto-deposits +10 once.
+        currentDay = DateTime(2026, 12, 6, 9, 0);
+        final blocDay2 = CreditsBloc(
           preferences: prefs,
           clock: () => currentDay,
         );
-        expect(blocNextPostTrial.state.credits, 25);
-        expect(blocNextPostTrial.state.unreadCount, greaterThan(0));
-        await blocNextPostTrial.close();
+        expect(blocDay2.state.credits, 25);
+        expect(blocDay2.state.isProActive, isFalse);
+        expect(blocDay2.state.unreadCount, greaterThan(0));
+
+        // Overspend attempt rejected cleanly.
+        blocDay2.add(const SpendCreditsRequested(40));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(blocDay2.state.credits, 25);
+
+        // Activating Pro makes future generation spend 0 tokens.
+        blocDay2.add(
+          const ActivateProPlanRequested(planId: AppConstants.iapProYearlyId),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(blocDay2.state.isProActive, isTrue);
+        blocDay2.add(const SpendCreditsRequested(10));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(blocDay2.state.credits, 25);
+        await blocDay2.close();
+      },
+    );
+
+    test(
+      'syncs server wallet, enforces rewarded ad daily cap, and applies Play Billing pack & Pro upgrade',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await AppPreferences.create();
+        final wallet = FakeWalletService();
+        final ads = FakeAdService();
+        final billing = FakeBillingService(walletService: wallet);
+        final auth = FakeAuthService(initialUser: FakeAuthService.defaultUser);
+
+        final bloc = CreditsBloc(
+          preferences: prefs,
+          walletService: wallet,
+          adService: ads,
+          billingService: billing,
+          authService: auth,
+        );
+        addTearDown(bloc.close);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(bloc.state.credits, 20);
+
+        // Incomplete ad does not reward tokens.
+        ads.rewardNextAd = false;
+        bloc.add(const ClaimBonusAdCreditsRequested());
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(bloc.state.credits, 20);
+        expect(bloc.state.statusIsError, isTrue);
+
+        // Completed ad rewards +5 tokens and increments server counter up to maxDailyAds.
+        ads.rewardNextAd = true;
+        for (var i = 0; i < 10; i++) {
+          bloc.add(const ClaimBonusAdCreditsRequested());
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(bloc.state.credits, 70);
+        expect(bloc.state.adsWatchedToday, 10);
+        expect(bloc.state.remainingAdsToday, 0);
+
+        // 11th rewarded ad same day is blocked.
+        bloc.add(const ClaimBonusAdCreditsRequested());
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(bloc.state.credits, 70);
+        expect(bloc.state.statusIsError, isTrue);
+
+        // Buying 100 Tokens Pack credits +100 tokens.
+        bloc.add(const PurchaseProductRequested(AppConstants.iapTokens100Id));
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(bloc.state.credits, 170);
+
+        // Buying Pro Yearly unlocks Pro unlimited mode.
+        bloc.add(const PurchaseProductRequested(AppConstants.iapProYearlyId));
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(bloc.state.isProSubscribed, isTrue);
+        expect(bloc.state.isProActive, isTrue);
+        expect(bloc.state.proPlanId, AppConstants.iapProYearlyId);
       },
     );
   });
@@ -229,5 +269,41 @@ void main() {
         ),
       );
     });
+  });
+
+  group('ImportConfigBloc', () {
+    test(
+      'preserves defaultLanguageCode including auto even when video has suggestedLanguageCode',
+      () async {
+        final englishVideo = MockSeedData.galleryVideos().firstWhere(
+          (v) => v.suggestedLanguageCode == 'en',
+        );
+        final bloc = ImportConfigBloc();
+        addTearDown(bloc.close);
+
+        bloc.add(
+          ImportConfigInitialized(
+            video: englishVideo,
+            defaultLanguageCode: 'auto',
+            defaultDensity: CaptionDensity.shortFormReels,
+            initialPreset: CaptionPreset.activeWordHighlight,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.languageCode, equals('auto'));
+        expect(bloc.state.preset, equals(CaptionPreset.activeWordHighlight));
+
+        bloc.add(
+          ImportConfigInitialized(
+            video: englishVideo,
+            defaultLanguageCode: 'hi',
+            defaultDensity: CaptionDensity.shortFormReels,
+            initialPreset: CaptionPreset.activeWordHighlight,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.languageCode, equals('hi'));
+      },
+    );
   });
 }

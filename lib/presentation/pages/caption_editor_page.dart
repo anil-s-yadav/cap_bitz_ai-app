@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart';
 
-// Phase 1 Cloud ASR Free mode (keep Phase 2/3 imports commented for quick restore):
-// import '../../core/constants/token_cost_policy.dart';
+import '../../core/constants/token_cost_policy.dart';
 import '../../core/constants/whisper_languages.dart';
 import '../../core/di/injection_container.dart';
 import '../../core/theme/app_colors.dart';
@@ -14,12 +13,12 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/duration_formatter.dart';
 import '../../domain/entities/caption_project.dart';
 import '../../domain/entities/caption_style_config.dart';
+import '../../domain/repositories/transcription_repository.dart';
 import '../blocs/caption_editor/caption_editor_bloc.dart';
-// import '../blocs/credits/credits_bloc.dart';
-// import '../blocs/model_manager/model_manager_bloc.dart';
+import '../blocs/credits/credits_bloc.dart';
 import '../blocs/processing/processing_bloc.dart';
 import '../blocs/projects/projects_bloc.dart';
-// import '../widgets/active_model_pill.dart';
+import '../widgets/caption_color_picker_sheet.dart';
 import '../widgets/caption_overlay_renderer.dart';
 import '../widgets/checkerboard_backdrop.dart';
 import '../widgets/export_bottom_sheet.dart';
@@ -28,8 +27,7 @@ import '../widgets/mock_video_canvas.dart';
 import '../widgets/project_thumbnail.dart';
 import '../widgets/segment_edit_sheet.dart';
 import '../widgets/srt_ass_preview_sheet.dart';
-// import '../widgets/tokens_usage_sheet.dart';
-// import 'model_manager_page.dart';
+import '../widgets/tokens_usage_sheet.dart';
 import 'processing_page.dart';
 
 /// Full Caption Editor & Live Preview screen closely matching Screenshot 2.
@@ -47,6 +45,13 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
   bool _videoReady = false;
   bool _draggingPositionSlider = false;
   bool _internalTickUpdating = false;
+  bool _translating = false;
+  double _timelineZoom = 1.0;
+  double _pinchStartZoom = 1.0;
+  double? _pinchStartDistance;
+  final Map<int, Offset> _activeTimelinePointers = {};
+  bool _draggingPlayhead = false;
+  final ScrollController _timelineScrollController = ScrollController();
 
   @override
   void initState() {
@@ -65,7 +70,29 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
   void dispose() {
     _playbackTimer?.cancel();
     _videoController?.dispose();
+    _timelineScrollController.dispose();
     super.dispose();
+  }
+
+  void _setTimelineZoom(
+    double nextZoom,
+    double viewportWidth,
+    double progress,
+  ) {
+    final clamped = nextZoom.clamp(1.0, 6.0);
+    if ((clamped - _timelineZoom).abs() < 0.01) return;
+    setState(() => _timelineZoom = clamped);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_timelineScrollController.hasClients) return;
+      final maxExtent = _timelineScrollController.position.maxScrollExtent;
+      if (maxExtent <= 0) {
+        _timelineScrollController.jumpTo(0);
+        return;
+      }
+      final playheadX = progress * (viewportWidth * clamped);
+      final target = (playheadX - viewportWidth * 0.5).clamp(0.0, maxExtent);
+      _timelineScrollController.jumpTo(target);
+    });
   }
 
   Future<void> _ensureVideoInitialized(
@@ -430,68 +457,94 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
             ),
           ),
           Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  tooltip: 'Undo',
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: state.canUndo
-                      ? () => context.read<CaptionEditorBloc>().add(
-                          const EditorUndoRequested(),
-                        )
-                      : null,
-                  icon: Icon(
-                    Icons.undo_rounded,
-                    size: 19,
-                    color: state.canUndo
-                        ? AppColors.textPrimary
-                        : AppColors.textMuted.withValues(alpha: 0.45),
-                  ),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: state.isMuted ? 'Unmute Audio' : 'Mute Audio',
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => context.read<CaptionEditorBloc>().add(
+                        const EditorMuteToggled(),
+                      ),
+                      icon: Icon(
+                        state.isMuted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        size: 19,
+                        color: state.isMuted
+                            ? AppColors.error
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Undo',
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: state.canUndo
+                          ? () => context.read<CaptionEditorBloc>().add(
+                              const EditorUndoRequested(),
+                            )
+                          : null,
+                      icon: Icon(
+                        Icons.undo_rounded,
+                        size: 19,
+                        color: state.canUndo
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Redo',
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: state.canRedo
+                          ? () => context.read<CaptionEditorBloc>().add(
+                              const EditorRedoRequested(),
+                            )
+                          : null,
+                      icon: Icon(
+                        Icons.redo_rounded,
+                        size: 19,
+                        color: state.canRedo
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Toggle Fullscreen Preview',
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => context.read<CaptionEditorBloc>().add(
+                        const EditorFullscreenToggled(),
+                      ),
+                      icon: Icon(
+                        state.isFullscreen
+                            ? Icons.close_fullscreen_rounded
+                            : Icons.open_in_full_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Redo',
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: state.canRedo
-                      ? () => context.read<CaptionEditorBloc>().add(
-                          const EditorRedoRequested(),
-                        )
-                      : null,
-                  icon: Icon(
-                    Icons.redo_rounded,
-                    size: 19,
-                    color: state.canRedo
-                        ? AppColors.textPrimary
-                        : AppColors.textMuted.withValues(alpha: 0.45),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Toggle Fullscreen Preview',
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: () => context.read<CaptionEditorBloc>().add(
-                    const EditorFullscreenToggled(),
-                  ),
-                  icon: Icon(
-                    state.isFullscreen
-                        ? Icons.close_fullscreen_rounded
-                        : Icons.open_in_full_rounded,
-                    size: 18,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -507,190 +560,363 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
     final progress = project.durationMs == 0
         ? 0.0
         : (state.positionMs / project.durationMs).clamp(0.0, 1.0);
+    final totalMs = project.durationMs.clamp(1, 9999999);
 
     return Container(
       color: AppColors.background,
-      padding: const EdgeInsets.fromLTRB(10, 2, 12, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          GestureDetector(
-            onTap: () => context.read<CaptionEditorBloc>().add(
-              const EditorMuteToggled(),
-            ),
-            child: SizedBox(
-              width: 54,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    state.isMuted
-                        ? Icons.volume_off_rounded
-                        : Icons.volume_up_rounded,
-                    color: state.isMuted ? AppColors.error : Colors.white,
-                    size: 19,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    state.isMuted ? 'Muted' : 'Turn off',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final trackWidth = constraints.maxWidth;
-                void seekAtX(double dx) {
-                  final ratio = (dx / trackWidth).clamp(0.0, 1.0);
-                  context.read<CaptionEditorBloc>().add(
-                    EditorSeeked((ratio * project.durationMs).round()),
-                  );
-                }
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportWidth = constraints.maxWidth;
+          final trackWidth = viewportWidth * _timelineZoom;
+          final tickCount = (4 * _timelineZoom).round().clamp(4, 24);
+          final frameCount = (8 * _timelineZoom).round().clamp(8, 48);
 
-                return GestureDetector(
-                  onTapDown: (d) => seekAtX(d.localPosition.dx),
-                  onHorizontalDragUpdate: (d) => seekAtX(d.localPosition.dx),
-                  child: SizedBox(
-                    height: 76,
-                    child: Stack(
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Time ruler markers
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                for (var i = 0; i <= 4; i++)
-                                  Text(
-                                    DurationFormatter.formatMmSs(
-                                      (project.durationMs * i / 4).round(),
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 9.5,
-                                      color: AppColors.textMuted,
-                                    ),
-                                  ),
-                              ],
+          void seekAtX(double dx) {
+            final ratio = (dx / trackWidth).clamp(0.0, 1.0);
+            context.read<CaptionEditorBloc>().add(
+              EditorSeeked((ratio * project.durationMs).round()),
+            );
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _timelineZoom > 1.01
+                            ? 'Expanded ${_timelineZoom.toStringAsFixed(1)}x • Swipe to pan, tap or drag needle'
+                            : 'Timeline • Pinch or tap + to expand',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Zoom Out Timeline',
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 22,
                             ),
-                            const SizedBox(height: 4),
-                            // Video frame strip
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: SizedBox(
-                                height: 28,
-                                child: Row(
-                                  children: [
-                                    for (var i = 0; i < 8; i++)
-                                      Expanded(
-                                        child: ProjectThumbnail(
-                                          sceneKind: project.sceneKind,
-                                          thumbnailPath: project.thumbnailPath,
-                                          compact: true,
-                                        ),
-                                      ),
-                                  ],
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              Icons.remove_rounded,
+                              size: 14,
+                              color: _timelineZoom > 1.01
+                                  ? AppColors.textPrimary
+                                  : AppColors.textMuted.withValues(alpha: 0.4),
+                            ),
+                            onPressed: _timelineZoom > 1.01
+                                ? () => _setTimelineZoom(
+                                    _timelineZoom - 0.5,
+                                    viewportWidth,
+                                    progress,
+                                  )
+                                : null,
+                          ),
+                          GestureDetector(
+                            onTap: _timelineZoom > 1.01
+                                ? () => _setTimelineZoom(
+                                    1.0,
+                                    viewportWidth,
+                                    progress,
+                                  )
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Text(
+                                '${_timelineZoom.toStringAsFixed(1)}x',
+                                style: AppTextStyles.tabularTimestamp.copyWith(
+                                  fontSize: 10,
+                                  color: _timelineZoom > 1.01
+                                      ? AppColors.emeraldBright
+                                      : AppColors.textSecondary,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 5),
-                            // Caption block track
-                            Container(
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceElevated,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Stack(
+                          ),
+                          IconButton(
+                            tooltip: 'Zoom In Timeline',
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 22,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              Icons.add_rounded,
+                              size: 14,
+                              color: _timelineZoom < 5.95
+                                  ? AppColors.textPrimary
+                                  : AppColors.textMuted.withValues(alpha: 0.4),
+                            ),
+                            onPressed: _timelineZoom < 5.95
+                                ? () => _setTimelineZoom(
+                                    _timelineZoom + 0.5,
+                                    viewportWidth,
+                                    progress,
+                                  )
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Listener(
+                onPointerDown: (e) {
+                  _activeTimelinePointers[e.pointer] = e.position;
+                  if (_activeTimelinePointers.length == 2) {
+                    final pts = _activeTimelinePointers.values.toList();
+                    _pinchStartDistance = (pts[0] - pts[1]).distance;
+                    _pinchStartZoom = _timelineZoom;
+                  }
+                },
+                onPointerMove: (e) {
+                  if (_activeTimelinePointers.containsKey(e.pointer)) {
+                    _activeTimelinePointers[e.pointer] = e.position;
+                  }
+                  if (_activeTimelinePointers.length == 2 &&
+                      _pinchStartDistance != null &&
+                      _pinchStartDistance! > 12) {
+                    final pts = _activeTimelinePointers.values.toList();
+                    final currentDist = (pts[0] - pts[1]).distance;
+                    _setTimelineZoom(
+                      _pinchStartZoom * (currentDist / _pinchStartDistance!),
+                      viewportWidth,
+                      progress,
+                    );
+                  }
+                },
+                onPointerUp: (e) {
+                  _activeTimelinePointers.remove(e.pointer);
+                  if (_activeTimelinePointers.length < 2) {
+                    _pinchStartDistance = null;
+                  }
+                },
+                onPointerCancel: (e) {
+                  _activeTimelinePointers.remove(e.pointer);
+                  if (_activeTimelinePointers.length < 2) {
+                    _pinchStartDistance = null;
+                  }
+                },
+                child: SingleChildScrollView(
+                  controller: _timelineScrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: _timelineZoom > 1.01 && !_draggingPlayhead
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: Builder(
+                    builder: (trackCtx) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => seekAtX(d.localPosition.dx),
+                        onHorizontalDragUpdate: _timelineZoom <= 1.01
+                            ? (d) => seekAtX(d.localPosition.dx)
+                            : null,
+                        child: SizedBox(
+                          width: trackWidth,
+                          height: 76,
+                          child: Stack(
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  for (final cue in project.cues)
-                                    Positioned(
-                                      left:
-                                          (cue.startMs /
-                                              project.durationMs.clamp(
-                                                1,
-                                                9999999,
-                                              )) *
-                                          trackWidth,
-                                      width:
-                                          ((cue.durationMs /
-                                                      project.durationMs.clamp(
-                                                        1,
-                                                        9999999,
-                                                      )) *
-                                                  trackWidth)
-                                              .clamp(16.0, trackWidth),
-                                      top: 2,
-                                      bottom: 2,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                        ),
-                                        alignment: Alignment.centerLeft,
-                                        decoration: BoxDecoration(
-                                          color: state.activeCue?.id == cue.id
-                                              ? AppColors.emerald
-                                              : AppColors.segmentedActive,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      for (var i = 0; i <= tickCount; i++)
+                                        Text(
+                                          DurationFormatter.formatMmSs(
+                                            (project.durationMs * i / tickCount)
+                                                .round(),
                                           ),
-                                          border: Border.all(
-                                            color: state.activeCue?.id == cue.id
-                                                ? AppColors.goldBright
-                                                : AppColors.border,
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          cue.text,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.clip,
                                           style: const TextStyle(
-                                            fontSize: 9,
-                                            color: Colors.white,
+                                            fontSize: 9.5,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: SizedBox(
+                                      height: 28,
+                                      child: Row(
+                                        children: [
+                                          for (var i = 0; i < frameCount; i++)
+                                            Expanded(
+                                              child: ProjectThumbnail(
+                                                sceneKind: project.sceneKind,
+                                                thumbnailPath:
+                                                    project.thumbnailPath,
+                                                compact: true,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Container(
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Stack(
+                                      children: [
+                                        for (final cue in project.cues)
+                                          Positioned(
+                                            left:
+                                                (cue.startMs / totalMs) *
+                                                trackWidth,
+                                            width:
+                                                ((cue.durationMs / totalMs) *
+                                                        trackWidth)
+                                                    .clamp(16.0, trackWidth),
+                                            top: 2,
+                                            bottom: 2,
+                                            child: GestureDetector(
+                                              onTap: () => context
+                                                  .read<CaptionEditorBloc>()
+                                                  .add(
+                                                    EditorSeeked(cue.startMs),
+                                                  ),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 4,
+                                                    ),
+                                                alignment: Alignment.centerLeft,
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      state.activeCue?.id ==
+                                                          cue.id
+                                                      ? AppColors.emerald
+                                                      : AppColors
+                                                            .segmentedActive,
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  border: Border.all(
+                                                    color:
+                                                        state.activeCue?.id ==
+                                                            cue.id
+                                                        ? AppColors.goldBright
+                                                        : AppColors.border,
+                                                    width: 0.8,
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  cue.text,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.clip,
+                                                  style: const TextStyle(
+                                                    fontSize: 9,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Positioned(
+                                left: (progress * trackWidth - 13).clamp(
+                                  0.0,
+                                  (trackWidth - 26).clamp(0.0, trackWidth),
+                                ),
+                                top: 6,
+                                bottom: 0,
+                                width: 26,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onHorizontalDragStart: (_) =>
+                                      setState(() => _draggingPlayhead = true),
+                                  onHorizontalDragUpdate: (d) {
+                                    final box =
+                                        trackCtx.findRenderObject()
+                                            as RenderBox?;
+                                    if (box != null) {
+                                      seekAtX(
+                                        box.globalToLocal(d.globalPosition).dx,
+                                      );
+                                    }
+                                  },
+                                  onHorizontalDragEnd: (_) =>
+                                      setState(() => _draggingPlayhead = false),
+                                  onHorizontalDragCancel: () =>
+                                      setState(() => _draggingPlayhead = false),
+                                  child: Column(
+                                    children: [
+                                      Container(
+                                        width: 10,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            3,
                                           ),
                                         ),
                                       ),
-                                    ),
-                                ],
+                                      Expanded(
+                                        child: Container(
+                                          width: 2,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              1,
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Colors.black54,
+                                                blurRadius: 4,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        // White playhead needle
-                        Positioned(
-                          left: (progress * trackWidth).clamp(
-                            0.0,
-                            trackWidth - 2,
-                          ),
-                          top: 10,
-                          bottom: 0,
-                          child: Container(
-                            width: 2,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(1),
-                              boxShadow: const [
-                                BoxShadow(color: Colors.black54, blurRadius: 4),
-                              ],
-                            ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -947,9 +1173,40 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
       AppColors.gold,
       Colors.white,
     ];
+    const outlineSwatches = [
+      Colors.black,
+      Colors.white,
+      AppColors.goldBright,
+      AppColors.redBright,
+    ];
 
     void updateStyle(CaptionStyleConfig next) =>
         context.read<CaptionEditorBloc>().add(EditorStyleConfigUpdated(next));
+
+    Future<void> openColorPicker({
+      required String title,
+      required Color initialColor,
+      required ValueChanged<Color> onPicked,
+    }) async {
+      final picked = await CaptionColorPickerSheet.show(
+        context,
+        title: title,
+        initialColor: initialColor,
+      );
+      if (picked != null && context.mounted) {
+        onPicked(picked);
+      }
+    }
+
+    final verticalLabel = style.verticalPosition < 0.14
+        ? 'Top Edge'
+        : style.verticalPosition < 0.35
+        ? 'Top'
+        : style.verticalPosition <= 0.65
+        ? 'Center'
+        : style.verticalPosition <= 0.84
+        ? 'Bottom'
+        : 'Bottom Edge';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
@@ -958,20 +1215,16 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
           label: 'Font Size',
           valueLabel: '${style.fontSize.round()} px',
           value: style.fontSize,
-          min: 14,
+          min: 10,
           max: 36,
           onChanged: (v) => updateStyle(style.copyWith(fontSize: v)),
         ),
         _SliderRow(
-          label: 'Vertical Safe Position',
-          valueLabel: style.verticalPosition < 0.35
-              ? 'Top'
-              : style.verticalPosition > 0.65
-              ? 'Bottom'
-              : 'Center',
+          label: 'Vertical Position',
+          valueLabel: verticalLabel,
           value: style.verticalPosition,
-          min: 0.14,
-          max: 0.86,
+          min: 0.04,
+          max: 0.96,
           onChangeStart: (_) => setState(() => _draggingPositionSlider = true),
           onChangeEnd: (_) => setState(() => _draggingPositionSlider = false),
           onChanged: (v) => updateStyle(style.copyWith(verticalPosition: v)),
@@ -985,32 +1238,47 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
           onChanged: (v) => updateStyle(style.copyWith(backgroundOpacity: v)),
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            const Text('Text Color', style: AppTextStyles.caption),
-            const Spacer(),
-            for (final c in textSwatches)
-              _ColorDot(
-                color: c,
-                selected: style.textColor.toARGB32() == c.toARGB32(),
-                onTap: () => updateStyle(style.copyWith(textColor: c)),
-              ),
-          ],
+        _ColorPickerRow(
+          label: 'Text Color',
+          selectedColor: style.textColor,
+          quickSwatches: textSwatches,
+          pickerTooltip: 'Pick Text Color',
+          onSelect: (c) => updateStyle(style.copyWith(textColor: c)),
+          onOpenPicker: () => openColorPicker(
+            title: 'Text Color',
+            initialColor: style.textColor,
+            onPicked: (c) => updateStyle(style.copyWith(textColor: c)),
+          ),
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            const Text('Active Highlight', style: AppTextStyles.caption),
-            const Spacer(),
-            for (final c in highlightSwatches)
-              _ColorDot(
-                color: c,
-                selected: style.highlightColor.toARGB32() == c.toARGB32(),
-                onTap: () => updateStyle(style.copyWith(highlightColor: c)),
-              ),
-          ],
+        _ColorPickerRow(
+          label: 'Active Highlight',
+          selectedColor: style.highlightColor,
+          quickSwatches: highlightSwatches,
+          pickerTooltip: 'Pick Highlight Color',
+          onSelect: (c) => updateStyle(style.copyWith(highlightColor: c)),
+          onOpenPicker: () => openColorPicker(
+            title: 'Active Highlight',
+            initialColor: style.highlightColor,
+            onPicked: (c) => updateStyle(style.copyWith(highlightColor: c)),
+          ),
         ),
         const SizedBox(height: 10),
+        _ColorPickerRow(
+          label: style.hasOutline ? 'Outline Color' : 'Outline Color (Off)',
+          selectedColor: style.outlineColor,
+          quickSwatches: outlineSwatches,
+          pickerTooltip: 'Pick Outline Color',
+          onSelect: (c) =>
+              updateStyle(style.copyWith(outlineColor: c, hasOutline: true)),
+          onOpenPicker: () => openColorPicker(
+            title: 'Outline Color',
+            initialColor: style.outlineColor,
+            onPicked: (c) =>
+                updateStyle(style.copyWith(outlineColor: c, hasOutline: true)),
+          ),
+        ),
+        const SizedBox(height: 12),
         Row(
           children: [
             _ToggleChip(
@@ -1076,37 +1344,19 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () async {
-                    final picked = await LanguagePickerSheet.show(
-                      context,
-                      selectedCode: project.languageCode,
-                    );
-                    if (picked != null && context.mounted) {
-                      context.read<CaptionEditorBloc>().add(
-                        EditorLanguageChanged(picked),
-                      );
-                      final hasLocalVideo = File(
-                        project.videoPath,
-                      ).existsSync();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Language updated to ${WhisperLanguages.byCode(picked).name}',
-                          ),
-                          action: hasLocalVideo
-                              ? SnackBarAction(
-                                  label: 'Re-transcribe',
-                                  onPressed: () => _retranscribeWithLanguage(
-                                    context,
-                                    project,
-                                    picked,
-                                  ),
-                                )
-                              : null,
-                        ),
-                      );
-                    }
-                  },
+                  onPressed: _translating
+                      ? null
+                      : () async {
+                          final picked = await LanguagePickerSheet.show(
+                            context,
+                            selectedCode: project.languageCode,
+                          );
+                          if (picked != null && context.mounted) {
+                            context.read<CaptionEditorBloc>().add(
+                              EditorLanguageChanged(picked),
+                            );
+                          }
+                        },
                   child: const Text(
                     'Change',
                     style: TextStyle(color: AppColors.goldBright),
@@ -1115,18 +1365,31 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
               ],
             ),
           ),
-          if (File(project.videoPath).existsSync()) ...[
+          if (project.cues.isNotEmpty && project.languageCode != 'auto') ...[
             const SizedBox(height: 10),
-            // Phase 1 Cloud ASR Free mode (token counter/limits commented out for Phase 3):
-            // BlocBuilder<CreditsBloc, CreditsState>(...),
             ElevatedButton.icon(
-              onPressed: () => _retranscribeWithLanguage(
-                context,
-                project,
-                project.languageCode,
+              onPressed: _translating
+                  ? null
+                  : () => _translateExistingCaptions(
+                      context,
+                      project,
+                      project.languageCode,
+                    ),
+              icon: _translating
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.translate_rounded, size: 18),
+              label: Text(
+                _translating
+                    ? 'Translating to ${lang.name}...'
+                    : 'Translate Captions to ${lang.name}',
               ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text('Re-transcribe Audio in ${lang.name}'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.emerald,
                 foregroundColor: Colors.white,
@@ -1135,6 +1398,51 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
+            ),
+          ],
+          if (File(project.videoPath).existsSync()) ...[
+            const SizedBox(height: 10),
+            BlocBuilder<CreditsBloc, CreditsState>(
+              builder: (context, creditsState) {
+                final regenCost = TokenCostPolicy.tokensForDurationMs(
+                  project.durationMs,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _translating
+                          ? null
+                          : () => _retranscribeWithLanguage(
+                              context,
+                              project,
+                              project.languageCode,
+                            ),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(
+                        creditsState.isProActive
+                            ? 'Re-transcribe Audio in ${lang.name} (Unlimited)'
+                            : 'Re-transcribe Audio in ${lang.name} ($regenCost Tokens)',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.border),
+                        minimumSize: const Size.fromHeight(44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    if (!creditsState.isProActive) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Re-transcribing uses $regenCost tokens (${TokenCostPolicy.bucketLabelForDurationMs(project.durationMs)}) • ${creditsState.credits} left',
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ],
           const SizedBox(height: 10),
@@ -1156,6 +1464,50 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
     );
   }
 
+  Future<void> _translateExistingCaptions(
+    BuildContext context,
+    CaptionProject project,
+    String targetLanguageCode,
+  ) async {
+    if (_translating || project.cues.isEmpty) return;
+    if (targetLanguageCode == 'auto') return;
+
+    setState(() => _translating = true);
+    try {
+      final translated = await sl<TranscriptionRepository>().translateCues(
+        cues: project.cues,
+        targetLanguageCode: targetLanguageCode,
+      );
+      if (!context.mounted) return;
+      context.read<CaptionEditorBloc>().add(
+        EditorCuesTranslated(
+          cues: translated,
+          languageCode: targetLanguageCode,
+        ),
+      );
+      final langName = WhisperLanguages.byCode(targetLanguageCode).name;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Captions translated to $langName')),
+        );
+    } catch (e) {
+      if (!context.mounted) return;
+      final msg = e.toString().replaceFirst('Bad state: ', '').trim();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(msg.isEmpty ? 'Could not translate captions.' : msg),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _translating = false);
+      }
+    }
+  }
+
   Future<void> _retranscribeWithLanguage(
     BuildContext context,
     CaptionProject project,
@@ -1173,11 +1525,28 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
       return;
     }
 
-    /* Phase 3 Token Gate commented out for Phase 1 Free Dev:
     final creditsBloc = context.read<CreditsBloc>();
     final regenCost = TokenCostPolicy.tokensForDurationMs(project.durationMs);
-    if (!creditsBloc.state.isProActive) { ... }
-    */
+    if (!creditsBloc.state.isProActive) {
+      if (creditsBloc.state.credits < regenCost) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Need $regenCost tokens to regenerate (${creditsBloc.state.credits} left). Watch an ad (+${TokenCostPolicy.watchAdRewardTokens}) or go Pro!',
+              ),
+            ),
+          );
+        TokensUsageSheet.show(
+          context,
+          requiredTokens: regenCost,
+          videoDurationMs: project.durationMs,
+        );
+        return;
+      }
+      creditsBloc.add(SpendCreditsRequested(regenCost));
+    }
 
     await _videoController?.pause();
     if (!context.mounted) return;
@@ -1206,7 +1575,9 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
                 modelId: 'cloud-gemini-3.5',
               ),
             ),
-          child: const ProcessingPage(chargedTokens: 0),
+          child: ProcessingPage(
+            chargedTokens: creditsBloc.state.isProActive ? 0 : regenCost,
+          ),
         ),
       ),
     );
@@ -1275,7 +1646,7 @@ class _CaptionEditorPageState extends State<CaptionEditorPage> {
         ),
         content: const Text(
           '• Tap the video canvas to Play / Pause.\n'
-          '• Drag across the timeline strip to scrub frame-by-frame.\n'
+          '• Pinch or tap + / - to expand the timeline horizontally.\n'
           '• Tap any segment in Edit Text to fix typos, split, merge, or nudge timings.\n'
           '• Use Undo / Redo anytime before exporting.',
           style: AppTextStyles.body,
@@ -1344,6 +1715,82 @@ class _SliderRow extends StatelessWidget {
   }
 }
 
+class _ColorPickerRow extends StatelessWidget {
+  const _ColorPickerRow({
+    required this.label,
+    required this.selectedColor,
+    required this.quickSwatches,
+    required this.pickerTooltip,
+    required this.onSelect,
+    required this.onOpenPicker,
+  });
+
+  final String label;
+  final Color selectedColor;
+  final List<Color> quickSwatches;
+  final String pickerTooltip;
+  final ValueChanged<Color> onSelect;
+  final VoidCallback onOpenPicker;
+
+  @override
+  Widget build(BuildContext context) {
+    final isPreset = quickSwatches.any(
+      (c) => c.toARGB32() == selectedColor.toARGB32(),
+    );
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.caption,
+          ),
+        ),
+        if (!isPreset)
+          _ColorDot(color: selectedColor, selected: true, onTap: onOpenPicker),
+        for (final c in quickSwatches)
+          _ColorDot(
+            color: c,
+            selected: selectedColor.toARGB32() == c.toARGB32(),
+            onTap: () => onSelect(c),
+          ),
+        Tooltip(
+          message: pickerTooltip,
+          child: GestureDetector(
+            onTap: onOpenPicker,
+            child: Container(
+              margin: const EdgeInsets.only(left: 6),
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const SweepGradient(
+                  colors: [
+                    Color(0xFFFF4D4D),
+                    Color(0xFFFFD54F),
+                    Color(0xFF34D399),
+                    Color(0xFF38BDF8),
+                    Color(0xFFA855F7),
+                    Color(0xFFFF4D4D),
+                  ],
+                ),
+                border: Border.all(color: Colors.white, width: 1.4),
+              ),
+              child: const Icon(
+                Icons.colorize_rounded,
+                size: 13,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ColorDot extends StatelessWidget {
   const _ColorDot({
     required this.color,
@@ -1360,7 +1807,7 @@ class _ColorDot extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(left: 8),
+        margin: const EdgeInsets.only(left: 6),
         width: 24,
         height: 24,
         decoration: BoxDecoration(

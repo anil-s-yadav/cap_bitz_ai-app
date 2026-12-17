@@ -11,6 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/constants/whisper_languages.dart';
 import '../../core/utils/cue_segmenter.dart';
 import '../../domain/entities/caption_cue.dart';
 import '../../domain/entities/caption_style_config.dart';
@@ -28,6 +29,13 @@ typedef CloudTranscribeInvoker =
       required String languageCode,
       required String density,
       required int durationMs,
+    });
+
+/// Payload signature allowing Cloud caption translation to be swapped in tests.
+typedef CloudTranslateInvoker =
+    Future<Map<String, dynamic>> Function({
+      required List<Map<String, dynamic>> cues,
+      required String targetLanguageCode,
     });
 
 /// Signature for extracting a speech-ready audio chunk from [videoPath].
@@ -52,6 +60,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
     required this._storageService,
     required this._mediaProbeService,
     this.callableInvoker,
+    this.translateInvoker,
     this.audioExtractor,
     this.connectivityCheck,
     Dio? dio,
@@ -72,6 +81,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
   final DeviceStorageService _storageService;
   final MediaProbeService _mediaProbeService;
   final CloudTranscribeInvoker? callableInvoker;
+  final CloudTranslateInvoker? translateInvoker;
   final AudioChunkExtractor? audioExtractor;
   final NetworkReachabilityCheck? connectivityCheck;
   final Dio _dio;
@@ -86,9 +96,13 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
   int? _activeFfmpegSessionId;
   CancelToken? _activeDioCancel;
   List<CaptionCue> _lastGeneratedCues = const [];
+  String? _lastDetectedLanguageCode;
 
   @override
   List<CaptionCue> getLastGeneratedCues() => _lastGeneratedCues;
+
+  @override
+  String? getLastDetectedLanguageCode() => _lastDetectedLanguageCode;
 
   @override
   Future<void> cancelPipeline() async {
@@ -110,6 +124,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
   }) {
     _cancelled = false;
     _lastGeneratedCues = const [];
+    _lastDetectedLanguageCode = null;
     final controller = StreamController<ProcessingProgressUpdate>();
 
     () async {
@@ -161,6 +176,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
         final allWords = <TimedTranscriptWord>[];
         final fallbackTranscripts = <String>[];
         final stamp = DateTime.now().millisecondsSinceEpoch;
+        final jobId = 'job_${stamp}_$durationMs';
 
         for (var i = 0; i < chunkRanges.length; i++) {
           if (_cancelled) {
@@ -252,7 +268,15 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
             languageCode: languageCode,
             density: density.name,
             durationMs: range.durationMs,
+            jobId: jobId,
+            chunkIndex: i,
+            totalChunks: chunkRanges.length,
+            totalDurationMs: durationMs,
           );
+          final detected = (responseMap['detectedLanguage'] as String?)?.trim();
+          if (detected != null && detected.isNotEmpty) {
+            _lastDetectedLanguageCode ??= detected;
+          }
 
           final parsed = parseCloudAsrResponse(
             responseMap: responseMap,
@@ -318,7 +342,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
             const ProcessingProgressUpdate(
               stage: ProcessingStage.completed,
               progress: 1.0,
-              statusLine: 'Studio captions ready!',
+              statusLine: 'Captions ready!',
             ),
           );
         }
@@ -362,6 +386,10 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
     required String languageCode,
     required String density,
     required int durationMs,
+    String? jobId,
+    int chunkIndex = 0,
+    int totalChunks = 1,
+    int? totalDurationMs,
   }) async {
     if (callableInvoker != null) {
       return callableInvoker!(
@@ -386,9 +414,7 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
     // Firebase Cloud Function (`transcribeAudio`) protected by App Check.
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.isAnonymous) {
-      throw StateError(
-        'Please sign in with Google to use Bitz AI cloud captions.',
-      );
+      throw StateError('Please sign in with Google to use Bitz AI captions.');
     }
 
     final callable = FirebaseFunctions.instanceFor(region: 'us-central1')
@@ -404,6 +430,10 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
         'languageCode': languageCode,
         'density': density,
         'durationMs': durationMs,
+        'jobId': ?jobId,
+        'chunkIndex': chunkIndex,
+        'totalChunks': totalChunks,
+        'totalDurationMs': ?totalDurationMs,
       });
       return Map<String, dynamic>.from(res.data);
     } on FirebaseFunctionsException catch (e) {
@@ -439,7 +469,10 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
     _activeDioCancel?.cancel();
     _activeDioCancel = CancelToken();
 
-    final langHints = toGeminiBcp47Codes(languageCode);
+    final norm = languageCode.trim().toLowerCase();
+    final langHints = (norm == 'en' || norm == 'auto')
+        ? const <String>[]
+        : toGeminiBcp47Codes(languageCode);
     Response<dynamic> resp;
     try {
       resp = await _dio.post<dynamic>(
@@ -511,67 +544,80 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
       return {'transcript': rawText, 'words': const <Map<String, dynamic>>[]};
     }
 
-    // Pass 2 contextual & Hinglish/Indic script accuracy polish (text-only Gemini 3.5 Flash-Lite)
+    // Pass 2 contextual & cross-language translation/polish (text-only Gemini 3.5 Flash-Lite)
     // Legacy audio-grounded gemini-4-hydrogen preserved in comments for Phase 4 Ultra-Pro tier.
-    if (pass1Words.length <= 900) {
+    if (pass1Words.isNotEmpty) {
       try {
-        final indexed = [
-          for (var i = 0; i < pass1Words.length; i++)
-            '$i:${pass1Words[i].word}',
-        ].join(' ');
-        final refineResp = await _dio.post<dynamic>(
-          _geminiInteractionsUrl,
-          cancelToken: _activeDioCancel,
-          options: Options(
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': _devGeminiApiKey,
-            },
-            receiveTimeout: const Duration(seconds: 45),
-          ),
-          data: {
-            'model': 'gemini-3.5-flash-lite',
-            'input': _buildDevRefinementPrompt(languageCode, indexed),
-            'response_format': {
-              'type': 'text',
-              'mime_type': 'application/json',
-              'schema': {
-                'type': 'object',
-                'properties': {
-                  'spans': {
-                    'type': 'array',
-                    'items': {
-                      'type': 'object',
-                      'properties': {
-                        'startIdx': {'type': 'integer'},
-                        'endIdx': {'type': 'integer'},
-                        'text': {'type': 'string'},
+        const batchSize = 350;
+        final batched = <TimedTranscriptWord>[];
+        var anyRefined = false;
+        for (var offset = 0; offset < pass1Words.length; offset += batchSize) {
+          final slice = pass1Words.sublist(
+            offset,
+            math.min(pass1Words.length, offset + batchSize),
+          );
+          final indexed = [
+            for (var i = 0; i < slice.length; i++) '$i:${slice[i].word}',
+          ].join(' ');
+          final refineResp = await _dio.post<dynamic>(
+            _geminiInteractionsUrl,
+            cancelToken: _activeDioCancel,
+            options: Options(
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': _devGeminiApiKey,
+              },
+              receiveTimeout: const Duration(seconds: 45),
+            ),
+            data: {
+              'model': 'gemini-3.5-flash-lite',
+              'input': _buildDevRefinementPrompt(languageCode, indexed),
+              'response_format': {
+                'type': 'text',
+                'mime_type': 'application/json',
+                'schema': {
+                  'type': 'object',
+                  'properties': {
+                    'spans': {
+                      'type': 'array',
+                      'items': {
+                        'type': 'object',
+                        'properties': {
+                          'startIdx': {'type': 'integer'},
+                          'endIdx': {'type': 'integer'},
+                          'text': {'type': 'string'},
+                        },
+                        'required': ['startIdx', 'endIdx', 'text'],
                       },
-                      'required': ['startIdx', 'endIdx', 'text'],
                     },
                   },
+                  'required': ['spans'],
                 },
-                'required': ['spans'],
               },
             },
-          },
-        );
-        final refineJson = extractGeminiOutputText(
-          Map<String, dynamic>.from(refineResp.data as Map),
-        );
-        if (refineJson.isNotEmpty) {
-          final decoded = jsonDecode(refineJson) as Map<String, dynamic>;
-          final spans = decoded['spans'] as List<dynamic>?;
-          if (spans != null && spans.isNotEmpty) {
-            final merged = applyRefinedSpans(pass1Words, spans);
-            return {
-              'transcript': merged.map((w) => w.word).join(' '),
-              'words': [
-                for (final w in merged)
-                  {'word': w.word, 'startMs': w.startMs, 'endMs': w.endMs},
-              ],
-            };
+          );
+          final refineJson = extractGeminiOutputText(
+            Map<String, dynamic>.from(refineResp.data as Map),
+          );
+          if (refineJson.isNotEmpty) {
+            final decoded = jsonDecode(refineJson) as Map<String, dynamic>;
+            final spans = decoded['spans'] as List<dynamic>?;
+            if (spans != null && spans.isNotEmpty) {
+              batched.addAll(applyRefinedSpans(slice, spans));
+              anyRefined = true;
+              continue;
+            }
           }
+          batched.addAll(slice);
+        }
+        if (anyRefined && batched.isNotEmpty) {
+          return {
+            'transcript': batched.map((w) => w.word).join(' '),
+            'words': [
+              for (final w in batched)
+                {'word': w.word, 'startMs': w.startMs, 'endMs': w.endMs},
+            ],
+          };
         }
       } catch (_) {
         // Keep Pass-1 word-timed output if Pass-2 times out or fails.
@@ -958,29 +1004,222 @@ class CloudTranscriptionRepository implements TranscriptionRepository {
     String indexedWords,
   ) {
     final normalized = languageCode.trim().toLowerCase();
+    final targetInfo = WhisperLanguages.byCode(normalized);
+    final targetLabel = normalized == 'hinglish'
+        ? 'Hinglish (natural Hindi + English in Roman/Latin script, NO Devanagari)'
+        : targetInfo.code == normalized
+        ? '${targetInfo.name} (${targetInfo.nativeName})'
+        : normalized;
+
     final scriptRule = switch (normalized) {
       'hinglish' =>
-        "Output clean creator Hinglish in natural Roman/Latin script (e.g. 'Namaste dosto, aaj ka video dekhna') with natural English casing — do NOT use Devanagari.",
-      'hi' =>
-        'Enforce accurate Devanagari Unicode spelling for Hindi words while keeping well-known English brand/technical nouns crisp.',
-      'mr' => 'Enforce accurate Devanagari Marathi Unicode spelling.',
-      'ta' => 'Enforce accurate Tamil Unicode script.',
-      'te' => 'Enforce accurate Telugu Unicode script.',
-      'bn' => 'Enforce accurate Bengali Unicode script.',
-      'gu' => 'Enforce accurate Gujarati Unicode script.',
+        "Convert or translate EVERY spoken phrase into crisp creator Hinglish in Roman/Latin script (e.g. 'Namaste dosto, aaj ka video dekhna'). Never output Devanagari.",
       'auto' =>
-        'Match the naturally spoken language and script faithfully, fixing phonetic typos, proper nouns, slang, and punctuation.',
+        'Keep the naturally spoken language and script faithfully, fixing phonetic typos, proper nouns, slang, and punctuation.',
       _ =>
-        "Transcribe cleanly in '$normalized' using its standard script, accurate spelling, and natural creator subtitle punctuation.",
+        'CRITICAL: Output EVERY caption span STRICTLY in $targetLabel. If the Pass-1 transcript is in a different language or script (such as Hindi when $targetLabel is requested), TRANSLATE the meaning faithfully clause-by-clause into fluent $targetLabel. Never leave foreign source words or script untranslated.',
     };
     return [
-      'You are an expert Bitz AI video subtitle editor refining Pass-1 ASR word output.',
+      'You are an expert Bitz AI video subtitle translator & editor.',
       scriptRule,
-      "Return JSON containing an ordered 'spans' array covering indices 0..N-1 cleanly without omitting spoken words or reversing indices.",
-      'Keep spans tight (1 to 4 words each) so word-level timestamps remain synced to speech.',
+      "Return JSON containing an ordered 'spans' array covering indices 0..N-1 cleanly in chronological order.",
+      'Keep spans tight (1 to 6 spoken words mapped per phrase) so word-level timestamps remain synced to speech.',
       '',
       'Pass-1 indexed words:\n$indexedWords',
     ].join('\n');
+  }
+
+  @override
+  Future<List<CaptionCue>> translateCues({
+    required List<CaptionCue> cues,
+    required String targetLanguageCode,
+  }) async {
+    if (cues.isEmpty) return const [];
+
+    final online = await _isOnline();
+    if (!online) {
+      throw StateError('Internet connection required to translate captions.');
+    }
+
+    final payloadCues = [
+      for (final c in cues)
+        {'id': c.id, 'text': c.text, 'startMs': c.startMs, 'endMs': c.endMs},
+    ];
+
+    Map<String, dynamic> responseMap;
+    if (translateInvoker != null) {
+      responseMap = await translateInvoker!(
+        cues: payloadCues,
+        targetLanguageCode: targetLanguageCode,
+      );
+    } else if (_devGeminiApiKey.isNotEmpty) {
+      return _translateCuesDirectDevGemini(cues, targetLanguageCode);
+    } else {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null || user.isAnonymous) {
+        throw StateError(
+          'Please sign in with Google to translate Bitz AI captions.',
+        );
+      }
+
+      final callable = FirebaseFunctions.instanceFor(region: 'us-central1')
+          .httpsCallable(
+            'translateCaptions',
+            options: HttpsCallableOptions(timeout: const Duration(minutes: 2)),
+          );
+      try {
+        final res = await callable.call<Map<dynamic, dynamic>>({
+          'cues': payloadCues,
+          'targetLanguageCode': targetLanguageCode,
+        });
+        responseMap = Map<String, dynamic>.from(res.data);
+      } on FirebaseFunctionsException catch (e) {
+        if (e.code == 'unauthenticated' || e.code == 'permission-denied') {
+          throw StateError(
+            'Google Sign-In required. Please sign in and try again.',
+          );
+        }
+        throw StateError(
+          e.message ?? 'Caption translation failed (${e.code}).',
+        );
+      }
+    }
+
+    final rawList = responseMap['cues'] as List<dynamic>? ?? const [];
+    if (rawList.isEmpty) return cues;
+
+    final out = <CaptionCue>[];
+    for (var i = 0; i < cues.length; i++) {
+      final orig = cues[i];
+      if (i >= rawList.length || rawList[i] is! Map) {
+        out.add(orig);
+        continue;
+      }
+      final row = rawList[i] as Map;
+      final nextText = (row['text'] as String? ?? orig.text).trim();
+      final finalText = nextText.isEmpty ? orig.text : nextText;
+      final rawWords = row['words'] as List<dynamic>?;
+      final parsedWords = <WordTiming>[];
+      if (rawWords != null) {
+        for (final w in rawWords) {
+          if (w is! Map) continue;
+          final wText = (w['word'] ?? '').toString().trim();
+          if (wText.isEmpty) continue;
+          final sMs = _asIntMs(w['startMs']) ?? orig.startMs;
+          final eMs = _asIntMs(w['endMs']) ?? math.max(sMs + 60, orig.endMs);
+          parsedWords.add(
+            WordTiming(
+              word: wText,
+              startMs: sMs,
+              endMs: math.max(sMs + 60, eMs),
+            ),
+          );
+        }
+      }
+      out.add(
+        orig.copyWith(
+          text: finalText,
+          words: parsedWords.isNotEmpty
+              ? parsedWords
+              : CaptionCue.estimateWordTimings(
+                  text: finalText,
+                  startMs: orig.startMs,
+                  endMs: orig.endMs,
+                ),
+        ),
+      );
+    }
+    return out;
+  }
+
+  Future<List<CaptionCue>> _translateCuesDirectDevGemini(
+    List<CaptionCue> cues,
+    String targetLanguageCode,
+  ) async {
+    final targetInfo = WhisperLanguages.byCode(targetLanguageCode);
+    final targetLabel = targetLanguageCode.trim().toLowerCase() == 'hinglish'
+        ? 'Hinglish (Roman Hindi + English script, NO Devanagari)'
+        : '${targetInfo.name} (${targetInfo.nativeName})';
+
+    final indexedLines = [
+      for (var i = 0; i < cues.length; i++)
+        '$i: ${cues[i].text.replaceAll(RegExp(r'\s+'), ' ').trim()}',
+    ].join('\n');
+
+    final resp = await _dio.post<dynamic>(
+      _geminiInteractionsUrl,
+      cancelToken: _activeDioCancel,
+      options: Options(
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': _devGeminiApiKey,
+        },
+        receiveTimeout: const Duration(seconds: 45),
+      ),
+      data: {
+        'model': 'gemini-3.5-flash-lite',
+        'input': [
+          'You are an expert Bitz AI subtitle translator.',
+          'Translate EVERY numbered line strictly into fluent, concise $targetLabel.',
+          'Return JSON with items [{index, text}] for indices 0..${cues.length - 1}.',
+          '',
+          indexedLines,
+        ].join('\n'),
+        'response_format': {
+          'type': 'text',
+          'mime_type': 'application/json',
+          'schema': {
+            'type': 'object',
+            'properties': {
+              'items': {
+                'type': 'array',
+                'items': {
+                  'type': 'object',
+                  'properties': {
+                    'index': {'type': 'integer'},
+                    'text': {'type': 'string'},
+                  },
+                  'required': ['index', 'text'],
+                },
+              },
+            },
+            'required': ['items'],
+          },
+        },
+      },
+    );
+
+    final jsonText = extractGeminiOutputText(
+      Map<String, dynamic>.from(resp.data as Map),
+    );
+    final translatedByIdx = <int, String>{};
+    if (jsonText.isNotEmpty) {
+      final decoded = jsonDecode(jsonText) as Map<String, dynamic>;
+      final items = decoded['items'] as List<dynamic>? ?? const [];
+      for (final item in items) {
+        if (item is! Map) continue;
+        final idx = item['index'];
+        final txt = item['text'];
+        if (idx is int && txt is String && txt.trim().isNotEmpty) {
+          translatedByIdx[idx] = txt.trim();
+        }
+      }
+    }
+    return [
+      for (var i = 0; i < cues.length; i++)
+        () {
+          final orig = cues[i];
+          final nextText = translatedByIdx[i] ?? orig.text;
+          return orig.copyWith(
+            text: nextText,
+            words: CaptionCue.estimateWordTimings(
+              text: nextText,
+              startMs: orig.startMs,
+              endMs: orig.endMs,
+            ),
+          );
+        }(),
+    ];
   }
 
   Future<void> _cleanupStaleWorkFiles(Directory workDir) async {

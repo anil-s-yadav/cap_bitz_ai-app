@@ -140,6 +140,15 @@ final class EditorLanguageChanged extends CaptionEditorEvent {
   List<Object?> get props => [languageCode];
 }
 
+final class EditorCuesTranslated extends CaptionEditorEvent {
+  const EditorCuesTranslated({required this.cues, required this.languageCode});
+  final List<CaptionCue> cues;
+  final String languageCode;
+
+  @override
+  List<Object?> get props => [cues, languageCode];
+}
+
 class CaptionEditorState extends Equatable {
   const CaptionEditorState({
     this.project,
@@ -232,6 +241,7 @@ class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
     on<EditorStylePresetSelected>(_onPresetSelected);
     on<EditorStyleConfigUpdated>(_onStyleUpdated);
     on<EditorLanguageChanged>(_onLanguageChanged);
+    on<EditorCuesTranslated>(_onCuesTranslated);
     on<EditorUndoRequested>(_onUndo);
     on<EditorRedoRequested>(_onRedo);
   }
@@ -456,6 +466,18 @@ class CaptionEditorBloc extends Bloc<CaptionEditorEvent, CaptionEditorState> {
     final p = state.project;
     if (p == null) return;
     _commitProjectMutation(emit, p.copyWith(languageCode: event.languageCode));
+  }
+
+  void _onCuesTranslated(
+    EditorCuesTranslated event,
+    Emitter<CaptionEditorState> emit,
+  ) {
+    final p = state.project;
+    if (p == null) return;
+    _commitProjectMutation(
+      emit,
+      p.copyWith(cues: event.cues, languageCode: event.languageCode),
+    );
   }
 
   void _onUndo(EditorUndoRequested event, Emitter<CaptionEditorState> emit) {
