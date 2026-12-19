@@ -50,7 +50,7 @@ class AppPlatformService {
   }
 
   static const MethodChannel _channel = MethodChannel(
-    'com.example.cap_bitz/app_services',
+    'com.otterbitz.capbitz/app_services',
   );
 
   // Google Play AppUpdateInfo constants (com.google.android.play.core.install.model).

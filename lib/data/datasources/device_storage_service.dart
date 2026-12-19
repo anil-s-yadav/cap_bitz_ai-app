@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 /// Queries real device free disk space and manages CapBitz workspace directories.
 class DeviceStorageService {
   static const MethodChannel _channel = MethodChannel(
-    'com.example.cap_bitz/device_info',
+    'com.otterbitz.capbitz/device_info',
   );
 
   /// Returns free bytes on internal app storage, or `null` if unavailable.

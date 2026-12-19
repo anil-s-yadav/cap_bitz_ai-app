@@ -42,47 +42,49 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyAnfswvje3BAIJyDE8bUiImPgX__YPoFEY',
-    appId: '1:1009528630600:web:9c135d0bfe8e5ce460d77d',
+    appId: '1:1009528630600:web:b5496b69efae264e60d77d',
     messagingSenderId: '1009528630600',
     projectId: 'capbitz-4c999',
     authDomain: 'capbitz-4c999.firebaseapp.com',
     storageBucket: 'capbitz-4c999.firebasestorage.app',
-    measurementId: 'G-9PC7EVDSX7',
+    measurementId: 'G-R1WFPQNE9Q',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyCUXZWiHsbKGfnPxnH8HcUZGuMPeNfqBKw',
-    appId: '1:1009528630600:android:47c99aa8f36cc16860d77d',
+    appId: '1:1009528630600:android:f3bc2c9cc6f72f6860d77d',
     messagingSenderId: '1009528630600',
     projectId: 'capbitz-4c999',
     storageBucket: 'capbitz-4c999.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyAKCE8nqysXkpGvwC5upGbV_AGdq6hMLwA',
-    appId: '1:1009528630600:ios:0265059940ea1bcd60d77d',
+    appId: '1:1009528630600:ios:00f6a565d4be84f460d77d',
     messagingSenderId: '1009528630600',
     projectId: 'capbitz-4c999',
     storageBucket: 'capbitz-4c999.firebasestorage.app',
-    iosBundleId: 'com.example.capBitz',
+    androidClientId: '1009528630600-ra2gj4pmofuvg5jbq4jd0drugonnnf4k.apps.googleusercontent.com',
+    iosClientId: '1009528630600-q8mrsgqc7q1pds3onhmo4v6hobo6uhc6.apps.googleusercontent.com',
+    iosBundleId: 'com.otterbitz.capbitz',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyAKCE8nqysXkpGvwC5upGbV_AGdq6hMLwA',
-    appId: '1:1009528630600:ios:0265059940ea1bcd60d77d',
+    appId: '1:1009528630600:ios:00f6a565d4be84f460d77d',
     messagingSenderId: '1009528630600',
     projectId: 'capbitz-4c999',
     storageBucket: 'capbitz-4c999.firebasestorage.app',
-    iosBundleId: 'com.example.capBitz',
+    androidClientId: '1009528630600-ra2gj4pmofuvg5jbq4jd0drugonnnf4k.apps.googleusercontent.com',
+    iosClientId: '1009528630600-q8mrsgqc7q1pds3onhmo4v6hobo6uhc6.apps.googleusercontent.com',
+    iosBundleId: 'com.otterbitz.capbitz',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
     apiKey: 'AIzaSyAnfswvje3BAIJyDE8bUiImPgX__YPoFEY',
-    appId: '1:1009528630600:web:af0fcb1fa402850560d77d',
+    appId: '1:1009528630600:web:66117f64087bc21260d77d',
     messagingSenderId: '1009528630600',
     projectId: 'capbitz-4c999',
     authDomain: 'capbitz-4c999.firebaseapp.com',
     storageBucket: 'capbitz-4c999.firebasestorage.app',
-    measurementId: 'G-D1ME8KYFEH',
+    measurementId: 'G-NJ4PKC90B2',
   );
 }

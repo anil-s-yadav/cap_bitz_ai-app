@@ -1,4 +1,4 @@
-package com.example.cap_bitz
+package com.otterbitz.capbitz
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -25,8 +25,8 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val DEVICE_INFO_CHANNEL = "com.example.cap_bitz/device_info"
-        private const val APP_SERVICES_CHANNEL = "com.example.cap_bitz/app_services"
+        private const val DEVICE_INFO_CHANNEL = "com.otterbitz.capbitz/device_info"
+        private const val APP_SERVICES_CHANNEL = "com.otterbitz.capbitz/app_services"
         private const val UPDATE_REQUEST_CODE = 4209
     }
 

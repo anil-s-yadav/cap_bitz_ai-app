@@ -47,7 +47,7 @@ Cloud Firestore `(default)` Standard database + `firestore.rules` + Cloud Functi
 3. **Enable Google Sign-In & Add Android SHA-1 (Anonymous Auth Disabled):**
    - App forces **Continue with Google** on launch (`GoogleSignInPage`); legacy anonymous auth is disabled on both client and server (`transcribeAudio` rejects `anonymous` tokens).
    - Open Firebase Console (`capbitz-4c999`) → **Authentication → Sign-in method** → enable **Google** (disable **Anonymous** if enabled).
-   - Open **Project Settings → Your apps → Android (`com.example.cap_bitz`) → Add fingerprint** and add your debug/release SHA-1 & SHA-256:
+   - Open **Project Settings → Your apps → Android (`com.otterbitz.capbitz`) → Add fingerprint** and add your debug/release SHA-1 & SHA-256:
      - Debug `SHA1`: `14:2F:00:56:E6:AC:48:AA:4D:3B:32:FF:C8:5D:8F:C8:98:62:AA:0E`
      - Debug `SHA256`: `EE:8F:34:49:0E:12:FE:C5:10:90:FB:6B:E4:31:16:C9:A6:20:1D:B3:34:7B:23:C4:F0:B6:61:9C:DB:84:1F:FF`
    - Download the updated `google-services.json` (so `oauth_client` is populated) and place it at [android/app/google-services.json](android/app/google-services.json).

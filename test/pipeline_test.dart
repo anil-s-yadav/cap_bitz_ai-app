@@ -393,7 +393,7 @@ void main() {
   });
 
   group('AppPlatformService', () {
-    const channel = MethodChannel('com.example.cap_bitz/app_services');
+    const channel = MethodChannel('com.otterbitz.capbitz/app_services');
 
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

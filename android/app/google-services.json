@@ -7,17 +7,17 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1009528630600:android:47c99aa8f36cc16860d77d",
+        "mobilesdk_app_id": "1:1009528630600:android:f3bc2c9cc6f72f6860d77d",
         "android_client_info": {
-          "package_name": "com.example.cap_bitz"
+          "package_name": "com.otterbitz.capbitz"
         }
       },
       "oauth_client": [
         {
-          "client_id": "1009528630600-ra2gj4pmofuvg5jbq4jd0drugonnnf4k.apps.googleusercontent.com",
+          "client_id": "1009528630600-mage8gpi0qm3kg348sdt5u1kmsir13on.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.example.cap_bitz",
+            "package_name": "com.otterbitz.capbitz",
             "certificate_hash": "142f0056e6ac48aa4d3b32ffc85d8fc89862aa0e"
           }
         },

@@ -9,7 +9,7 @@ import UIKit
   ) -> Bool {
     if let controller = window?.rootViewController as? FlutterViewController {
       let channel = FlutterMethodChannel(
-        name: "com.example.cap_bitz/device_info",
+        name: "com.otterbitz.capbitz/device_info",
         binaryMessenger: controller.binaryMessenger
       )
       channel.setMethodCallHandler { call, result in

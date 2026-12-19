@@ -49,7 +49,7 @@ abstract final class AppConstants {
     defaultValue: 'ca-app-pub-3940256099942544/2934735716',
   );
 
-  static const String androidPackageId = 'com.example.cap_bitz';
+  static const String androidPackageId = 'com.otterbitz.capbitz';
   static const String playStoreUrl =
       'https://play.google.com/store/apps/details?id=$androidPackageId';
   static const String privacyPolicyUrl = 'https://capbitz.app/privacy-policy';
